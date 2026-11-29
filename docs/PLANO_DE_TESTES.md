@@ -3,9 +3,10 @@
 **Princípio:** testar duas instâncias reais UDP, biblioteca e filas com comportamento reproduzível. Testes unitários validam invariantes; integração valida rede/concorrência. `go test -race` deve cobrir as rotas críticas quando o ambiente dispuser de CGO e compilador C.
 
 **Estado atual:** `go test ./...` e `go vet ./...` passaram após instrumentar
-latência. `go test -race ./...` não pôde iniciar porque CGO está desabilitado e
-não há compilador C disponível no ambiente; os roteiros manuais ainda precisam
-ser registrados em máquina limpa.
+throughput e latência. O smoke test com dois brokers confirmou taxas
+`loadgen` em JSON/CSV e taxas nos logs dos brokers. `go test -race ./...` não
+pôde compilar porque CGO requer `gcc`, ausente no ambiente; os roteiros manuais
+ainda precisam ser registrados em máquina limpa.
 
 ## Ferramentas e execução
 
@@ -49,13 +50,14 @@ evidência após registrar os parâmetros e o ambiente da execução.
 - 1 publicador e 20, 50 ou 100 assinantes; payload pequeno (ex. lance JSON com 100–200 B totais).
 - Taxas ofertadas: 20, 100 e 200 mensagens/s (ajustar para não misturar limitação por publisher com capacidade de fan-out).
 - Separar cenários assinantes todos em B1, todos em B2 e divisão meio a meio.
-- `cmd/loadgen` exporta contagem de DELIVER observados e média/P50/P95/P99 agregadas e por assinante. Os percentis usam nearest-rank e reservatório limitado; consultar os tamanhos de amostra nos resultados.
+- `cmd/loadgen` exporta taxas offered/sent/DELIVER recebido agregadas, por assinante e por publicador; `cmd/broker` registra publicações recebidas/aceitas, tentativas de DELIVER e descartes por segundo. `deliver_attempted_per_sec` não é recebimento confirmado.
+- O `loadgen` também exporta média/P50/P95/P99 agregadas e por assinante. Os percentis usam nearest-rank e reservatório limitado; consultar os tamanhos de amostra nos resultados.
 - A contagem por assinante é de observações, não mensagens distintas; para medir duplicatas, comparar `message_id` em um consumidor instrumentado. A CLI não exporta contadores `queue_drop_oldest` do broker.
 
 ### W02 — Rajadas irregulares
 
 - 5 publicadores, dos quais 1 envia rajadas acima do rate limit e os demais com taxa estável baixa.
-- Exigir contadores `rate_limited` e `queue_drop_oldest`, throughput por publicador e efeito sobre latência dos saudáveis.
+- Comparar as taxas por publicador em `publisher_metrics_json`; conferir `rate_limited_per_sec`, `input_dropped_per_sec` e `output_dropped_per_sec` nos logs dos brokers e o efeito sobre latência/recebimento dos saudáveis.
 
 ### W03 — Fairness de concorrentes
 
@@ -71,7 +73,7 @@ evidência após registrar os parâmetros e o ambiente da execução.
 
 ## Ambiente e reprodutibilidade
 
-Registrar `run_id`, versão Go, SO, arquitetura, número de CPUs, `GOMAXPROCS`, tópico, portas, número de publishers/subscribers e duração. Use `-run-id` para repetir uma comparação com o mesmo identificador de experimento. O CSV exportado pelo `loadgen` inclui esses metadados, exceto RAM e tamanho médio dos datagramas, além das contagens e latências observadas. **Não comparar timestamps de máquinas diferentes sem sincronização de relógios**; o `loadgen` usa timestamps monotônicos relativos no mesmo processo.
+Registrar `run_id`, versão Go, SO, arquitetura, número de CPUs, `GOMAXPROCS`, tópico, portas, número de publishers/subscribers e duração. Use `-run-id` para repetir uma comparação com o mesmo identificador de experimento. O CSV exportado pelo `loadgen` inclui esses metadados, exceto RAM e tamanho médio dos datagramas, além das contagens, taxas e latências observadas. **Não comparar timestamps de máquinas diferentes sem sincronização de relógios**; o `loadgen` usa timestamps monotônicos relativos no mesmo processo.
 
 ## Critério de sucesso
 

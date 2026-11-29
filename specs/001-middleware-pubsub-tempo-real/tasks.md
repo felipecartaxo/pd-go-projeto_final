@@ -51,6 +51,8 @@
 - [x] **T031 — Suporte a múltiplos tópicos nas CLIs.** Adicionar `-topics` separado por vírgulas a `cmd/demo` e `cmd/loadgen`, mantendo `-topic` compatível; demo executa a operação solicitada em todos, assinando todos em uma execução, e loadgen assina todos e publica em round-robin. **Aceite:** testes de parsing, roteamento por tópico e exportação; `go test ./...` passa; docs e decisão D14 refletem o comportamento.
 - [x] **T032 — Isolar métricas de rate limit do ritmo de publicação.** Consumir eventos `RATE_LIMITED` sem que cada evento dispare outra publicação; a publicação do `loadgen` continua limitada ao tick do cenário. **Aceite:** teste unitário cobre evento sem tick, teste de rajada não entra em realimentação e `go test ./...` passa.
 - [x] **T033 — Medir latência observada no loadgen.** Incluir no payload gerado o identificador da execução e timestamp monotônico relativo; calcular média e P50/P95/P99 agregadas e por assinante, com reservatório finito para percentis; exportar em JSON/CSV e no resumo CLI sem alterar o wire protocol. **Aceite:** testes de cálculo, limites e exportação passam; `go test ./...` passa; semântica e limitações documentadas. `go vet ./...` e smoke test local de dois brokers também passaram; `-race` ficou indisponível por CGO/compiler ausente.
+- [x] **T034 — Calcular e expor throughput observado.** Derivar taxas de publicação oferecida/enviada e DELIVER recebido no `loadgen`, também por assinante/publicador; exibir taxas de processamento, tentativas de entrega e descartes dos contadores locais em cada broker. Separar tentativa UDP de recebimento efetivamente observado. **Aceite:** testes de janelas/deltas e exportação passam; `go test ./...` e smoke test de dois brokers validam taxas positivas e observáveis; documentar unidade, janela e limites sem alterar o protocolo. `go vet ./...` passou; `go test -race ./...` ficou indisponível porque CGO exige `gcc`, ausente no ambiente.
+- [x] **T035 — Documentar testes manuais de latência e throughput.** Acrescentar ao guia casos passo a passo para medir média/P95/P99, exportar métricas em JSON/CSV e observar throughput/descartes nos brokers. **Aceite:** comandos, terminais, saídas esperadas e limitações de best effort estão descritos em `docs/GUIA_EXECUCAO_TESTES.md`.
 
 ## Rastreabilidade resumida
 
@@ -68,6 +70,8 @@
 | CLI multi-tópico (extensão de demonstração/carga) | T031 |
 | Cadência de publicação independente de notificações `RATE_LIMITED` | T032 — `cmd/loadgen/main_test.go`; execução do cenário burst |
 | Medição de latência média e P50/P95/P99 de entregas observadas | T033 — `cmd/loadgen/latency_test.go`, testes de exportação em `cmd/loadgen/main_test.go`; `docs/METRICAS.md` |
+| RNF02: throughput de publicação, tentativas, recebimento observado e descartes | T034 — testes `cmd/loadgen/throughput_test.go`, `cmd/broker/throughput_test.go`; `docs/METRICAS.md` |
+| Guia manual para latência, throughput e descarte sob rajada | T035 — `docs/GUIA_EXECUCAO_TESTES.md` |
 
 ## Convenção de trabalho com Codex
 

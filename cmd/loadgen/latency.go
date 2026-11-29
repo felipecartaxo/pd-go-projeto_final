@@ -13,6 +13,7 @@ const maxLatencySamples = 1_000_000
 
 type loadgenPayload struct {
 	RunID           string `json:"run_id"`
+	PublisherID     string `json:"publisher_id"`
 	SentAtElapsedNS int64  `json:"sent_at_elapsed_ns"`
 }
 
@@ -26,9 +27,10 @@ type latencyMetrics struct {
 }
 
 type subscriberLatencyResult struct {
-	ClientID string         `json:"client_id"`
-	Received uint64         `json:"received"`
-	Latency  latencyMetrics `json:"latency"`
+	ClientID              string         `json:"client_id"`
+	Received              uint64         `json:"received"`
+	DeliverReceivedPerSec float64        `json:"deliver_received_per_sec"`
+	Latency               latencyMetrics `json:"latency"`
 }
 
 type latencyCollector struct {
@@ -102,14 +104,20 @@ func nearestRankMS(sortedSamples []int64, percentile float64) float64 {
 }
 
 func measureLatency(payload []byte, runID string, runStarted, observedAt time.Time) (time.Duration, bool) {
+	latency, _, ok := measureLatencyAndPublisher(payload, runID, runStarted, observedAt)
+	return latency, ok
+}
+
+func measureLatencyAndPublisher(payload []byte, runID string, runStarted, observedAt time.Time) (time.Duration, string, bool) {
 	var sent loadgenPayload
-	if err := json.Unmarshal(payload, &sent); err != nil || sent.RunID != runID || sent.SentAtElapsedNS < 0 {
-		return 0, false
+	if err := json.Unmarshal(payload, &sent); err != nil || sent.RunID != runID ||
+		sent.PublisherID == "" || sent.SentAtElapsedNS < 0 {
+		return 0, "", false
 	}
 	elapsedNS := observedAt.Sub(runStarted).Nanoseconds()
 	latencyNS := elapsedNS - sent.SentAtElapsedNS
 	if latencyNS < 0 {
-		return 0, false
+		return 0, "", false
 	}
-	return time.Duration(latencyNS), true
+	return time.Duration(latencyNS), sent.PublisherID, true
 }

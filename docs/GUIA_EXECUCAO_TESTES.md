@@ -592,18 +592,23 @@ go run ./cmd/loadgen -scenario burst -duration 10s -publishers 2 -subscribers 20
 Saída esperada ao terminar:
 
 ```text
-wrote .\professor-burst.csv: topics=professor/rajada offered=<n> sent=<n> received=<n> rate_limited=<n> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
+wrote .\professor-burst.csv: topics=professor/rajada offered=<n> sent=<n> received=<n> rate_limited=<n> load_duration_ms=<ms> publish_offered_per_sec=<n/s> publish_sent_per_sec=<n/s> deliver_received_per_sec=<n/s> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
 ```
 
 Confira o resumo registrado:
 
 ```powershell
-Import-Csv .\professor-burst.csv | Format-List scenario,run_id,offered,sent,received,rate_limited,latency_samples,latency_percentile_samples,latency_mean_ms,latency_p50_ms,latency_p95_ms,latency_p99_ms,subscriber_metrics_json,topic
+Import-Csv .\professor-burst.csv | Format-List scenario,run_id,offered,sent,received,rate_limited,load_duration_ms,publish_offered_per_sec,publish_sent_per_sec,deliver_received_per_sec,latency_samples,latency_percentile_samples,latency_mean_ms,latency_p50_ms,latency_p95_ms,latency_p99_ms,subscriber_metrics_json,publisher_metrics_json,topic
 ```
 
 **O que testa:** submissão de uma rajada e observação de tentativas e entregas
 no cenário de carga; o `loadgen` cria o tópico e os assinantes do cenário. Os
-números dependem da máquina e não são fixos. Latência é calculada entre o
+números dependem da máquina e não são fixos. As taxas têm como denominador
+`load_duration_ms`; o CSV inclui taxas globais e por assinante/publicador.
+Nos Terminais 1 e 2, observe as linhas `broker throughput interval` para
+publicações aceitas, tentativas de entrega e descartes por segundo. Ao encerrar
+os brokers com Ctrl+C, cada um também imprime o resumo médio do processo.
+Latência é calculada entre o
 timestamp do payload, definido durante sua preparação antes de `Publish`, e a
 observação de `DELIVER` no mesmo processo; perdas não geram amostra, e o
 percentil informa a quantidade de amostras usadas. `subscriber_metrics_json`
@@ -745,7 +750,7 @@ go run ./cmd/loadgen -scenario fanout -duration 2s -publishers 1 -subscribers 2 
 Saída esperada no formato:
 
 ```text
-wrote .\multi-topic-check.csv: topics=load/multi-alpha,load/multi-beta offered=<n> sent=<n> received=<n> rate_limited=<n> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
+wrote .\multi-topic-check.csv: topics=load/multi-alpha,load/multi-beta offered=<n> sent=<n> received=<n> rate_limited=<n> load_duration_ms=<ms> publish_offered_per_sec=<n/s> publish_sent_per_sec=<n/s> deliver_received_per_sec=<n/s> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
 ```
 
 Os valores de carga variam por execução.
@@ -756,6 +761,95 @@ publicações do loadgen em round-robin. `-topic` continua compatível para uma
 única opção; `-topic` e `-topics` juntos, tópicos vazios ou duplicados são
 rejeitados. Create/delete percorrem a lista sequencialmente e não são
 transacionais.
+
+## Métricas de latência e throughput
+
+Mantenha os dois brokers ativos nos Terminais 1 e 2 e use o Terminal 7 para
+executar a carga. Os tópicos são criados pelo `loadgen`; um identificador
+temporal evita conflito com execuções anteriores.
+
+### Caso 1 — Latência média, P95/P99 e taxas em JSON
+
+**Terminal 7 — executar fan-out com dois publicadores e quatro assinantes:**
+
+```powershell
+$run = Get-Date -Format 'yyyyMMdd-HHmmss'
+$topic = "professor/metricas-json-$run"
+$output = ".\metricas-json-$run.json"
+go run ./cmd/loadgen -scenario fanout -duration 6s -publishers 2 -subscribers 4 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topic $topic -run-id "metricas-json-$run" -gomaxprocs 1 -output $output
+```
+
+Saída esperada: uma linha `wrote` com contagens, taxas e latências numéricas,
+por exemplo:
+
+```text
+wrote .\metricas-json-<timestamp>.json: topics=professor/metricas-json-<timestamp> offered=<n> sent=<n> received=<n> rate_limited=<n> load_duration_ms=<ms> publish_offered_per_sec=<n/s> publish_sent_per_sec=<n/s> deliver_received_per_sec=<n/s> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
+```
+
+Carregue o JSON e confira o resultado agregado e as taxas por cliente:
+
+```powershell
+$result = Get-Content -Raw -Path $output | ConvertFrom-Json
+$result | Select-Object run_id,received,latency_samples,latency_mean_ms,latency_p95_ms,latency_p99_ms,throughput
+$result.publisher_metrics | Format-Table client_id,offered,sent,deliveries_received,publish_offered_per_sec,publish_sent_per_sec,deliver_received_per_sec
+$result.subscriber_metrics | Format-Table client_id,received,deliver_received_per_sec
+if ($result.latency_samples -le 0 -or $result.throughput.publish_offered_per_sec -le 0 -or $result.throughput.publish_sent_per_sec -le 0 -or $result.throughput.deliver_received_per_sec -le 0) { throw 'A carga não produziu amostras/taxas observadas' }
+```
+
+**O que testa:** o loadgen calcula média, P95 e P99 das entregas recebidas,
+e throughput de publicações oferecidas/enviadas e entregas observadas. As
+estruturas `publisher_metrics` e `subscriber_metrics` detalham as taxas por
+publicador e assinante. Os valores variam; compare os números e não espere
+igualdade entre `sent` e `received`, pois a entrega UDP é best effort.
+
+### Caso 2 — Mesmas métricas exportadas em CSV
+
+**Terminal 7 — repetir com um tópico próprio e exportação CSV:**
+
+```powershell
+$runCsv = Get-Date -Format 'yyyyMMdd-HHmmss'
+$topicCsv = "professor/metricas-csv-$runCsv"
+$csv = ".\metricas-csv-$runCsv.csv"
+go run ./cmd/loadgen -scenario fanout -duration 6s -publishers 2 -subscribers 4 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topic $topicCsv -run-id "metricas-csv-$runCsv" -gomaxprocs 1 -output $csv
+Import-Csv $csv | Format-List load_duration_ms,publish_offered_per_sec,publish_sent_per_sec,deliver_received_per_sec,latency_samples,latency_mean_ms,latency_p95_ms,latency_p99_ms,subscriber_metrics_json,publisher_metrics_json
+```
+
+Saída esperada: uma linha CSV com taxas globais e campos numéricos de latência;
+os campos `subscriber_metrics_json` e `publisher_metrics_json` contêm as
+quebras por assinante e publicador. As taxas globais devem ser positivas
+quando a execução recebeu publicações e entregas; os valores exatos dependem
+da máquina.
+
+**O que testa:** a serialização das mesmas métricas em CSV e a presença de
+estatísticas por assinante/publicador em JSON embutido. A definição da janela
+`load_duration_ms` está em `docs/METRICAS.md`.
+
+### Caso 3 — Taxas do broker e descartes sob rajada
+
+**Terminal 7 — gerar rajada; deixe os Terminais 1 e 2 visíveis:**
+
+```powershell
+$runBurst = Get-Date -Format 'yyyyMMdd-HHmmss'
+$topicBurst = "professor/metricas-burst-$runBurst"
+go run ./cmd/loadgen -scenario burst -duration 10s -publishers 2 -subscribers 20 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topic $topicBurst -run-id "metricas-burst-$runBurst" -gomaxprocs 1 -output ".\metricas-burst-$runBurst.csv"
+```
+
+Saída esperada nos Terminais 1 e 2 durante a carga:
+
+```text
+time=<...> level=INFO msg="broker throughput interval" broker_id=<1|2> window_ms=<ms> publish_received_per_sec=<n/s> publish_accepted_per_sec=<n/s> deliver_attempted_per_sec=<n/s> rate_limited_per_sec=<n/s> no_subscribers_per_sec=<n/s> input_dropped_per_sec=<n/s> output_dropped_per_sec=<n/s> dropped_events_per_sec=<n/s> delivery_write_failures_per_sec=<n/s>
+```
+
+Na rajada, `rate_limited_per_sec` deve ficar positivo em pelo menos um
+intervalo; taxas de `no_subscribers` e descartes de fila podem permanecer
+zero, pois dependem do estado e da carga observados. Ao encerrar cada broker
+com `Ctrl+C`, a saída também mostra o resumo médio do processo.
+
+**O que testa:** taxas calculadas a partir dos contadores locais de cada
+broker. `deliver_attempted_per_sec` é tentativa de envio, não confirmação de
+recebimento; para recebimentos use `deliver_received_per_sec` do `loadgen`.
+`dropped_events_per_sec` soma eventos de descarte, não publicações únicas
+perdidas.
 
 ## Saídas e limitações a considerar
 

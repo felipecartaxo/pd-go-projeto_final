@@ -25,6 +25,8 @@ Documentos de origem:
 | Enunciado item 5.3: código e documentação | RF15–RF16, RNF06–RNF07 | T001–T002, T026–T030 | `docs/GUIA_EXECUCAO_TESTES.md` + quickstart |
 | CLI aceita vários tópicos por execução (extensão de demonstração/carga) | T031 | T031 | `internal/topiclist/topics_test.go`; testes multi-tópico em `cmd/demo`, `cmd/loadgen`, `internal/broker` e `pkg/pubsub`; `docs/GUIA_EXECUCAO_TESTES.md` |
 | RNF01: medir latência de entrega sem alegar deadline de tempo real | T033 | T033 | `cmd/loadgen/latency_test.go`, testes de exportação em `cmd/loadgen/main_test.go`; `docs/METRICAS.md` |
+| RNF02: medir publicações processadas, entregas tentadas/recebidas e descartes por segundo | T034 | T034 | `cmd/broker/throughput_test.go`, `cmd/loadgen/throughput_test.go`; logs de `cmd/broker`; `docs/METRICAS.md` |
+| Guia manual para reproduzir latência, throughput e descartes sob rajada | RNF01–RNF02 | T035 | `docs/GUIA_EXECUCAO_TESTES.md` |
 
 ## Pontos além do texto literal (propostas, não fatos da fonte)
 

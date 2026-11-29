@@ -60,6 +60,11 @@ agregadas e por assinante, em JSON/CSV. A medição é intra-processo, feita do
 timestamp do payload até a observação do `DELIVER`; ela não é RTT nem garantia
 de entrega. Definições, limite dos reservatórios e caveats estão em
 `docs/METRICAS.md`.
+O `loadgen` inclui taxas por segundo de publicações oferecidas/enviadas e
+entregas recebidas, agregadas e por assinante/publicador. `cmd/broker` registra
+periodicamente as taxas de processamento, tentativas de entrega e descartes;
+recebimento efetivo só é mensurável no lado do assinante, pois `DELIVER` não
+tem ACK.
 
 ## Uso esperado
 
@@ -127,7 +132,7 @@ perdidas durante a troca.
 - Use IDs de clientes distintos em processos concorrentes. Mesmo ID com diferentes origens não oferece autenticação de produção.
 - Inscrição restaurada não reproduz mensagens perdidas durante o failover.
 - Um assinante lento pode perder mensagens antigas quando sua fila encher.
-- Para testar, use duas instâncias locais e `cmd/demo`; `cmd/loadgen` mede fan-out, rajadas, fairness e latência observada, com resultados agregados e por assinante em CSV/JSON.
+- Para testar, use duas instâncias locais e `cmd/demo`; `cmd/loadgen` mede fan-out, rajadas, fairness, throughput e latência observada, com resultados agregados e por assinante/publicador em CSV/JSON.
 
 ## Estado de validação da biblioteca
 

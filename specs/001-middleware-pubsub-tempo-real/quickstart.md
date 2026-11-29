@@ -1,6 +1,6 @@
 # Quickstart — execução local e testes
 
-> **Estado da implementação:** T001–T033 fornecem brokers UDP, biblioteca, demo e `loadgen`. O `loadgen` registra latência média e P50/P95/P99 agregadas e por assinante em JSON/CSV; veja a semântica e as limitações em `docs/METRICAS.md`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos.
+> **Estado da implementação:** T001–T034 fornecem brokers UDP, biblioteca, demo e `loadgen`. O `loadgen` exporta throughput de publicações/entregas e latência média/P50/P95/P99 em JSON/CSV; os brokers registram taxas de processamento, tentativas e descartes. Veja definições e limitações em `docs/METRICAS.md`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos.
 
 **ATENÇÃO:** use os comandos como estão documentados. Para o roteiro PowerShell completo, incluindo carga e failover manual, consulte `docs/GUIA_EXECUCAO_TESTES.md`. Não inferir entrega garantida de uma execução local bem-sucedida.
 
@@ -36,10 +36,11 @@ O demo imprime um resultado por tópico (por exemplo,
 tópico. O loadgen imprime ambos em `topics=...` e registra os campos `topic` e
 `topics` no arquivo exportado. O resumo de execução também inclui
 `latency_mean_ms`, `latency_p50_ms`, `latency_p95_ms`, `latency_p99_ms`,
-`latency_samples` e `percentile_samples`; JSON/CSV incluem ainda os resultados
-por assinante. Consulte `docs/METRICAS.md` para a definição e limitações da
-medição. Operações create/delete do demo são sequenciais, não uma transação
-atômica entre tópicos.
+`latency_samples`, `percentile_samples` e taxas de publicação/entrega por
+segundo; JSON/CSV incluem resultados de throughput por assinante e publicador.
+Os brokers também registram taxas por intervalo de processamento, tentativas e
+descartes. Consulte `docs/METRICAS.md` para definições e limitações. Operações
+create/delete do demo são sequenciais, não uma transação atômica entre tópicos.
 
 ## 1. Executar os dois brokers
 

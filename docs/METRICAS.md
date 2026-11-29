@@ -2,7 +2,11 @@
 
 ## O que medir
 
-`broker.Server.Metrics()` retorna contadores de processamento/tentativa. `cmd/loadgen` exporta observações locais em CSV/JSON (identificação do cenário, tópicos, contagens de publicação/entrega, métricas de latência e ambiente). `sent` só significa tentativa UDP local e `received` é entrega observada pelo assinante, nunca prova de entrega completa. Cada execução recebe um `run_id` automático quando não informado por `-run-id`.
+`broker.Server.Metrics()` fornece contadores de processamento/tentativa.
+`cmd/broker` os transforma em taxas por intervalo de aproximadamente um segundo
+e em uma média no encerramento do processo. `cmd/loadgen` exporta contagens,
+throughput, latência e ambiente em CSV/JSON. Cada execução recebe um `run_id`
+automático quando não informado por `-run-id`.
 
 | Métrica | Definição | Unidade / origem |
 |---|---|---|
@@ -15,6 +19,15 @@
 | `deliver_attempted_total` | tentativas de envio DELIVER para clientes | datagramas/broker |
 | `deliver_received_total` | DELIVER efetivamente observado no cliente | datagramas/assinante |
 | `forward_attempted_total` | FORWARD_PUBLICATION tentados | datagramas/broker |
+| `publish_received_per_sec` | publicações que chegaram ao processamento do broker | PUBLISH/s/broker |
+| `publish_accepted_per_sec` | publicações aceitas na fila de entrada do broker | PUBLISH/s/broker |
+| `deliver_attempted_per_sec` | tentativas locais de envio DELIVER do broker | tentativas/s/broker; não prova recebimento |
+| `deliver_received_per_sec` | eventos DELIVER observados pelo loadgen | eventos/s, agregado e por assinante |
+| `publish_offered_per_sec`, `publish_sent_per_sec` | ticks de publicação ofertados e envios UDP aceitos localmente pela API | eventos/s/loadgen |
+| `publisher_metrics` | contagens e taxas publicadas/enviadas e entregas observadas associadas por `publisher_id` no payload gerado | por publicador de carga |
+| `rate_limited_per_sec`, `no_subscribers_per_sec`, `input_dropped_per_sec`, `output_dropped_per_sec` | descartes por motivo no broker | eventos/s/broker |
+| `dropped_events_per_sec` | soma dos quatro contadores de descarte acima | eventos de descarte/s/broker, não mensagens distintas |
+| `delivery_write_failures_per_sec` | tentativas DELIVER cujo envio UDP local falhou | falhas/s/broker |
 | `latency_mean_ms`, `latency_p50_ms`, `latency_p95_ms`, `latency_p99_ms` | tempo do timestamp de publicação inserido pelo gerador até a observação do `DELIVER` no assinante, no mesmo processo | milissegundos |
 | `latency_samples` | entregas observadas com payload válido e `run_id` desta execução | amostras |
 | `latency_percentile_samples` | amostras usadas para calcular P50/P95/P99; no máximo 1.000.000 no agregado global | amostras |
@@ -32,6 +45,26 @@
 - **Throughput recebido** = mensagens efetivamente recebidas / duração em segundos.
 - **Deterioração de p95 sob agressor** = p95(B com A) / p95(B baseline), se baseline > 0; reportar valores absolutos também.
 - **Fairness complementar:** throughput de B e drop counters quando A publica bursts; não simplificar a um único índice sem evidências.
+
+No resultado do `loadgen`, `throughput.load_duration_ms` é a janela monotônica
+desde o início da preparação dos publishers até o término dos workers. As taxas
+`publish_offered_per_sec` e `publish_sent_per_sec` dividem seus contadores por
+essa janela; `deliver_received_per_sec` divide as observações DELIVER pelo
+mesmo intervalo e conta eventos de todos os assinantes (não IDs de mensagens
+distintos). A taxa individual por assinante aparece em
+`subscriber_metrics[].deliver_received_per_sec`. `publish_sent` significa
+somente que o envio UDP local teve sucesso.
+`publisher_metrics[].deliver_received_per_sec` agrega as entregas observadas
+por todos os assinantes que correspondem a cada publicador gerado.
+
+O `cmd/broker` registra taxas por janelas de aproximadamente um segundo e um
+resumo médio desde o início do processo. `publish_accepted_per_sec` mede
+enfileiramento para processamento, enquanto `deliver_attempted_per_sec` mede
+tentativas de envio; por UDP, o broker não sabe quantos DELIVER chegaram ao
+cliente. Use a observação do `loadgen` para `deliver_received_per_sec`.
+`dropped_events_per_sec` agrega eventos de causas distintas e pode contar
+descartes por fila de vários assinantes; não deve ser interpretado como taxa de
+mensagens publicadas únicas perdidas.
 
 O `loadgen` registra o tempo monotônico decorrido desde o início da execução no
 payload durante a preparação de cada publicação, antes da chamada `Publish`.
@@ -66,11 +99,11 @@ Metas acima são **pontos de partida para avaliação acadêmica**; se testes fa
 CSV `results.csv`:
 
 ```csv
-scenario,run_id,started_at,duration_ms,publishers,subscribers,topic,topics,offered,sent,received,rate_limited,latency_samples,latency_percentile_samples,latency_unmeasured,latency_mean_ms,latency_p50_ms,latency_p95_ms,latency_p99_ms,subscriber_metrics_json,go_version,goos,goarch,cpu_count,gomaxprocs,note
-fanout,exp-001,2026-11-18T12:00:00-03:00,15000,1,20,leilao/lances,leilao/lances,3000,3000,2890,0,2890,2890,0,3.2,3.0,8.9,15.0,"[{""client_id"":""loadgen-sub-0"",""received"":145,""latency"":{""samples"":145,""percentile_samples"":145,""mean_ms"":3.1,""p50_ms"":3,""p95_ms"":8.5,""p99_ms"":12}}]",go1.x,windows,amd64,8,1,illustrative
+scenario,run_id,started_at,duration_ms,publishers,subscribers,topic,topics,offered,sent,received,rate_limited,load_duration_ms,publish_offered_per_sec,publish_sent_per_sec,deliver_received_per_sec,latency_samples,latency_percentile_samples,latency_unmeasured,latency_mean_ms,latency_p50_ms,latency_p95_ms,latency_p99_ms,subscriber_metrics_json,publisher_metrics_json,go_version,goos,goarch,cpu_count,gomaxprocs,note
+fanout,exp-001,2026-11-18T12:00:00-03:00,15000,1,20,leilao/lances,leilao/lances,3000,3000,2890,0,14990,200.13,200.13,192.80,2890,2890,0,3.2,3.0,8.9,15.0,"[{""client_id"":""loadgen-sub-0"",""received"":145,""deliver_received_per_sec"":9.67,""latency"":{""samples"":145,""percentile_samples"":145,""mean_ms"":3.1,""p50_ms"":3,""p95_ms"":8.5,""p99_ms"":12}}]","[{""client_id"":""loadgen-pub-0"",""offered"":3000,""sent"":3000,""deliveries_received"":2890,""publish_offered_per_sec"":200.13,""publish_sent_per_sec"":200.13,""deliver_received_per_sec"":192.80}]",go1.x,windows,amd64,8,1,illustrative
 ```
 
-Os números são **meramente ilustrativos**; nunca apresentá-los como medição real. O campo CSV `subscriber_metrics_json` contém o resumo estruturado por assinante. No JSON, a mesma informação está em `subscriber_metrics`.
+Os números são **meramente ilustrativos**; nunca apresentá-los como medição real. Os campos CSV `subscriber_metrics_json` e `publisher_metrics_json` contêm resumos por assinante e publicador. No JSON, as mesmas informações estão em `subscriber_metrics` e `publisher_metrics`.
 
 ## Integridade da medição
 

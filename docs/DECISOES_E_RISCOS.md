@@ -156,6 +156,30 @@
   CGO está desabilitado e não há compilador C disponível no ambiente.
 - **Situação:** implementado e validado em T033.
 
+## D16 — Semântica das taxas de throughput
+
+- **Contexto:** RNF02 pede taxas de processamento, tentativas, recebimento e
+  descartes; o broker já mantém contadores, mas eles não eram expostos como
+  taxas, e o `loadgen` só exportava contagens.
+- **Escolha:** o `cmd/broker` calcula deltas por janela de aproximadamente um
+  segundo e taxas médias desde o início do processo. O `loadgen` calcula
+  publicações ofertadas/enviadas por segundo e entregas efetivamente observadas
+  por segundo sobre `load_duration_ms`, incluindo estatísticas por assinante e
+  publicador identificada no payload.
+- **Limite semântico:** sucesso no envio UDP não comprova recepção. O broker
+  não mede `DELIVER` recebido, pois o protocolo não tem ACK de dados; esse valor
+  vem dos assinantes do `loadgen`. `dropped_events_per_sec` agrega eventos de
+  descarte por causa e fila, não publicações únicas; as causas são exportadas
+  separadamente.
+- **Impacto:** sem mudanças no protocolo ou na semântica Pub/Sub. O payload do
+  `loadgen` recebe o identificador do publicador para atribuir entregas
+  observadas; isto só altera mensagens da ferramenta de carga.
+- **Verificação:** testes unitários de deltas/janelas e exportação, `go test
+  ./...`, `go vet ./...` e smoke test de dois brokers passaram. O smoke test
+  observou taxas positivas no `loadgen` JSON/CSV e nos logs dos dois brokers.
+  `go test -race ./...` não pôde compilar: CGO requer `gcc`, ausente no
+  ambiente.
+
 ## Recomendação de revisão pela equipe
 
 Antes de Codex finalizar `T016–T019`, aprovar explicitamente **D02 e D03**. As demais decisões são esclarecimentos que podem ser implementados enquanto a equipe testa. Se professor solicitar uma garantia incompatível com UDP + dados descartáveis, registrar a alteração em uma nova versão da spec e da constituição antes de mexer no código.

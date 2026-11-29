@@ -10,18 +10,22 @@ func TestMeasureLatencyUsesRunRelativeElapsedTime(t *testing.T) {
 	runStarted := time.Now()
 	payload, err := json.Marshal(loadgenPayload{
 		RunID:           "run-1",
+		PublisherID:     "loadgen-pub-0",
 		SentAtElapsedNS: int64(7 * time.Millisecond),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, ok := measureLatency(payload, "run-1", runStarted, runStarted.Add(19*time.Millisecond))
+	got, publisherID, ok := measureLatencyAndPublisher(payload, "run-1", runStarted, runStarted.Add(19*time.Millisecond))
 	if !ok {
 		t.Fatal("measureLatency() did not accept a matching run payload")
 	}
 	if want := 12 * time.Millisecond; got != want {
 		t.Fatalf("measureLatency() = %s, want %s", got, want)
+	}
+	if publisherID != "loadgen-pub-0" {
+		t.Fatalf("publisher ID = %q, want loadgen-pub-0", publisherID)
 	}
 }
 
@@ -38,7 +42,7 @@ func TestMeasureLatencyRejectsForeignRunAndNegativeResult(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			payload, err := json.Marshal(loadgenPayload{RunID: tt.runID, SentAtElapsedNS: tt.sentElapsed})
+			payload, err := json.Marshal(loadgenPayload{RunID: tt.runID, PublisherID: "loadgen-pub-0", SentAtElapsedNS: tt.sentElapsed})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -16,18 +16,33 @@ import (
 func TestWriteResultJSONExportsEachMetric(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "results.json")
 	want := result{
-		Scenario:                 "fairness",
-		RunID:                    "run-001",
-		StartedAt:                time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
-		DurationMS:               15000,
-		Publishers:               2,
-		Subscribers:              20,
-		Topic:                    "leilao/lances",
-		Topics:                   []string{"leilao/lances", "leilao/resultado"},
-		Offered:                  900,
-		Sent:                     800,
-		Received:                 700,
-		RateLimited:              100,
+		Scenario:    "fairness",
+		RunID:       "run-001",
+		StartedAt:   time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
+		DurationMS:  15000,
+		Publishers:  2,
+		Subscribers: 20,
+		Topic:       "leilao/lances",
+		Topics:      []string{"leilao/lances", "leilao/resultado"},
+		Offered:     900,
+		Sent:        800,
+		Received:    700,
+		RateLimited: 100,
+		Throughput: throughputMetrics{
+			LoadDurationMS:        10000,
+			PublishOfferedPerSec:  90,
+			PublishSentPerSec:     80,
+			DeliverReceivedPerSec: 70,
+		},
+		PublisherMetrics: []publisherThroughputResult{{
+			ClientID:              "loadgen-pub-0",
+			Offered:               900,
+			Sent:                  800,
+			DeliveriesReceived:    700,
+			PublishOfferedPerSec:  90,
+			PublishSentPerSec:     80,
+			DeliverReceivedPerSec: 70,
+		}},
 		LatencySamples:           680,
 		LatencyPercentileSamples: 680,
 		LatencyUnmeasured:        20,
@@ -36,8 +51,9 @@ func TestWriteResultJSONExportsEachMetric(t *testing.T) {
 		LatencyP95MS:             8.7,
 		LatencyP99MS:             12.4,
 		SubscriberMetrics: []subscriberLatencyResult{{
-			ClientID: "loadgen-sub-0",
-			Received: 35,
+			ClientID:              "loadgen-sub-0",
+			Received:              35,
+			DeliverReceivedPerSec: 3.5,
 			Latency: latencyMetrics{
 				Samples:           35,
 				PercentileSamples: 35,
@@ -120,26 +136,57 @@ func TestWriteResultJSONExportsEachMetric(t *testing.T) {
 		t.Fatalf("JSON subscriber metrics = %s; expected structured data: %v", got["subscriber_metrics"], err)
 	}
 	if len(subscribers) != 1 || subscribers[0].ClientID != "loadgen-sub-0" ||
-		subscribers[0].Latency.P95MS != 9.1 || subscribers[0].Received != 35 {
+		subscribers[0].Latency.P95MS != 9.1 || subscribers[0].Received != 35 || subscribers[0].DeliverReceivedPerSec != 3.5 {
 		t.Fatalf("JSON subscriber metrics = %#v", subscribers)
+	}
+	var throughput throughputMetrics
+	if err := json.Unmarshal(got["throughput"], &throughput); err != nil {
+		t.Fatalf("JSON throughput = %s; expected structured metrics: %v", got["throughput"], err)
+	}
+	if throughput.LoadDurationMS != 10000 || throughput.PublishOfferedPerSec != 90 ||
+		throughput.PublishSentPerSec != 80 || throughput.DeliverReceivedPerSec != 70 {
+		t.Fatalf("JSON throughput = %#v", throughput)
+	}
+	var publishers []publisherThroughputResult
+	if err := json.Unmarshal(got["publisher_metrics"], &publishers); err != nil {
+		t.Fatalf("JSON publisher metrics = %s; expected structured metrics: %v", got["publisher_metrics"], err)
+	}
+	if len(publishers) != 1 || publishers[0].Offered != 900 || publishers[0].Sent != 800 ||
+		publishers[0].DeliveriesReceived != 700 || publishers[0].DeliverReceivedPerSec != 70 {
+		t.Fatalf("JSON publisher metrics = %#v", publishers)
 	}
 }
 
 func TestWriteResultCSVIncludesEnvironmentAndRunIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "results.csv")
 	want := result{
-		Scenario:                 "fanout",
-		RunID:                    "run-001",
-		StartedAt:                time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
-		DurationMS:               30000,
-		Publishers:               1,
-		Subscribers:              20,
-		Topic:                    "loadgen/fanout-manual",
-		Topics:                   []string{"loadgen/fanout-manual", "loadgen/fanout-result"},
-		Offered:                  1499,
-		Sent:                     1499,
-		Received:                 29980,
-		RateLimited:              0,
+		Scenario:    "fanout",
+		RunID:       "run-001",
+		StartedAt:   time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
+		DurationMS:  30000,
+		Publishers:  1,
+		Subscribers: 20,
+		Topic:       "loadgen/fanout-manual",
+		Topics:      []string{"loadgen/fanout-manual", "loadgen/fanout-result"},
+		Offered:     1499,
+		Sent:        1499,
+		Received:    29980,
+		RateLimited: 0,
+		Throughput: throughputMetrics{
+			LoadDurationMS:        30000,
+			PublishOfferedPerSec:  49.96666666666667,
+			PublishSentPerSec:     49.96666666666667,
+			DeliverReceivedPerSec: 999.3333333333334,
+		},
+		PublisherMetrics: []publisherThroughputResult{{
+			ClientID:              "loadgen-pub-0",
+			Offered:               1499,
+			Sent:                  1499,
+			DeliveriesReceived:    29980,
+			PublishOfferedPerSec:  49.96666666666667,
+			PublishSentPerSec:     49.96666666666667,
+			DeliverReceivedPerSec: 999.3333333333334,
+		}},
 		LatencySamples:           29980,
 		LatencyPercentileSamples: 29980,
 		LatencyUnmeasured:        0,
@@ -148,8 +195,9 @@ func TestWriteResultCSVIncludesEnvironmentAndRunIdentity(t *testing.T) {
 		LatencyP95MS:             6.75,
 		LatencyP99MS:             10.125,
 		SubscriberMetrics: []subscriberLatencyResult{{
-			ClientID: "loadgen-sub-0",
-			Received: 1499,
+			ClientID:              "loadgen-sub-0",
+			Received:              1499,
+			DeliverReceivedPerSec: 49.96666666666667,
 			Latency: latencyMetrics{
 				Samples:           1499,
 				PercentileSamples: 1499,
@@ -195,6 +243,11 @@ func TestWriteResultCSVIncludesEnvironmentAndRunIdentity(t *testing.T) {
 		"latency_p95_ms",
 		"latency_p99_ms",
 		"subscriber_metrics_json",
+		"publisher_metrics_json",
+		"load_duration_ms",
+		"publish_offered_per_sec",
+		"publish_sent_per_sec",
+		"deliver_received_per_sec",
 		"3.125",
 		"6.750",
 	} {
@@ -226,11 +279,23 @@ func TestWriteResultCSVIncludesEnvironmentAndRunIdentity(t *testing.T) {
 	if columns["latency_samples"] != "29980" {
 		t.Errorf("CSV latency_samples = %q, want 29980", columns["latency_samples"])
 	}
+	if columns["load_duration_ms"] != "30000" || columns["publish_offered_per_sec"] != "49.967" ||
+		columns["publish_sent_per_sec"] != "49.967" || columns["deliver_received_per_sec"] != "999.333" {
+		t.Errorf("CSV throughput columns = %q/%q/%q/%q", columns["load_duration_ms"], columns["publish_offered_per_sec"], columns["publish_sent_per_sec"], columns["deliver_received_per_sec"])
+	}
+	var publishers []publisherThroughputResult
+	if err := json.Unmarshal([]byte(columns["publisher_metrics_json"]), &publishers); err != nil {
+		t.Fatalf("parse CSV publisher_metrics_json: %v", err)
+	}
+	if len(publishers) != 1 || publishers[0].DeliveriesReceived != 29980 ||
+		publishers[0].DeliverReceivedPerSec != 999.3333333333334 {
+		t.Fatalf("CSV publisher metrics = %#v", publishers)
+	}
 	var subscribers []subscriberLatencyResult
 	if err := json.Unmarshal([]byte(columns["subscriber_metrics_json"]), &subscribers); err != nil {
 		t.Fatalf("parse CSV subscriber_metrics_json: %v", err)
 	}
-	if len(subscribers) != 1 || subscribers[0].Latency.P99MS != 10.125 {
+	if len(subscribers) != 1 || subscribers[0].Latency.P99MS != 10.125 || subscribers[0].DeliverReceivedPerSec != 49.96666666666667 {
 		t.Fatalf("CSV subscriber metrics = %#v", subscribers)
 	}
 	if _, err := strconv.ParseFloat(columns["latency_mean_ms"], 64); err != nil {
