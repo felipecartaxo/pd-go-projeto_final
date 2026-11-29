@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/felipecartaxo/pd-go-projeto_final/internal/topiclist"
 	"github.com/felipecartaxo/pd-go-projeto_final/pkg/pubsub"
 )
 
@@ -25,6 +27,7 @@ type result struct {
 	Publishers  int       `json:"publishers"`
 	Subscribers int       `json:"subscribers"`
 	Topic       string    `json:"topic"`
+	Topics      []string  `json:"topics"`
 	Offered     uint64    `json:"offered"`
 	Sent        uint64    `json:"sent"`
 	Received    uint64    `json:"received"`
@@ -44,7 +47,8 @@ func main() {
 	subscribers := flag.Int("subscribers", 1, "subscribers")
 	brokers := flag.String("brokers", "127.0.0.1:9001,127.0.0.1:9002", "B1,B2")
 	output := flag.String("output", "results.json", ".json or .csv")
-	topic := flag.String("topic", "loadgen/events", "topic")
+	topic := flag.String("topic", "loadgen/events", "single topic")
+	topicsFlag := flag.String("topics", "", "comma-separated topics")
 	gomaxprocs := flag.Int("gomaxprocs", 0, "maximum Go worker threads; 0 keeps the runtime default")
 	runID := flag.String("run-id", "", "optional identifier for comparing repeated executions")
 	flag.Parse()
@@ -53,6 +57,23 @@ func main() {
 	}
 	if *gomaxprocs > 0 {
 		runtime.GOMAXPROCS(*gomaxprocs)
+	}
+	topicProvided := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "topic" {
+			topicProvided = true
+		}
+	})
+	topicValue := *topic
+	if *topicsFlag != "" {
+		if topicProvided {
+			log.Fatal("use either -topic or -topics, not both")
+		}
+		topicValue = ""
+	}
+	topics, err := topiclist.Parse(topicValue, *topicsFlag)
+	if err != nil {
+		log.Fatal(err)
 	}
 	parts := strings.Split(*brokers, ",")
 	if len(parts) != 2 {
@@ -79,8 +100,10 @@ func main() {
 	if err = admin.Connect(ctx); err != nil {
 		log.Fatal(err)
 	}
-	if err = admin.CreateTopic(ctx, *topic); err != nil {
-		log.Printf("create topic: %v (continuing if it already exists)", err)
+	for _, topic := range topics {
+		if err = admin.CreateTopic(ctx, topic); err != nil {
+			log.Printf("create topic %q: %v (continuing if it already exists)", topic, err)
+		}
 	}
 	var received, limited uint64
 	var clients []*pubsub.Client
@@ -93,32 +116,34 @@ func main() {
 		if e = c.Connect(ctx); e != nil {
 			log.Fatal(e)
 		}
-		ch, e := c.Subscribe(ctx, *topic)
-		if e != nil {
-			log.Fatal(e)
+		messageCases := make([]reflect.SelectCase, 0, len(topics))
+		for _, topic := range topics {
+			ch, subscribeErr := c.Subscribe(ctx, topic)
+			if subscribeErr != nil {
+				log.Fatal(subscribeErr)
+			}
+			messageCases = append(messageCases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ch)})
 		}
 		clients = append(clients, c)
 		wg.Add(1)
-		go func(c *pubsub.Client, ch <-chan pubsub.Message) {
+		selectCases := append(messageCases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ctx.Done())})
+		go func(cases []reflect.SelectCase) {
 			defer wg.Done()
 			for {
-				select {
-				case <-ctx.Done():
+				selected, _, open := reflect.Select(cases)
+				if selected == len(cases)-1 {
 					return
-				case _, ok := <-ch:
-					if !ok {
-						return
-					}
-					atomic.AddUint64(&received, 1)
-				case ev := <-c.Events():
-					if ev.Type == pubsub.EventRateLimited {
-						atomic.AddUint64(&limited, 1)
-					}
 				}
+				if !open {
+					cases[selected].Chan = reflect.Value{}
+					continue
+				}
+				atomic.AddUint64(&received, 1)
 			}
-		}(c, ch)
+		}(selectCases)
 	}
 	var offered, sent uint64
+	var topicSequence uint64
 	for i := 0; i < *publishers; i++ {
 		c, e := pubsub.NewClient(cfg(fmt.Sprintf("loadgen-pub-%d", i), 1))
 		if e != nil {
@@ -138,13 +163,16 @@ func main() {
 			ticker := time.NewTicker(interval)
 			defer ticker.Stop()
 			for {
-				select {
-				case <-ctx.Done():
+				publish, limitedEvents := waitForPublisherTick(ctx.Done(), c.Events(), ticker.C)
+				if limitedEvents > 0 {
+					atomic.AddUint64(&limited, limitedEvents)
+				}
+				if !publish {
 					return
-				case <-ticker.C:
 				}
 				atomic.AddUint64(&offered, 1)
-				if _, e := c.Publish(ctx, *topic, json.RawMessage(`{"loadgen":true}`)); e == nil {
+				topic := topicForSequence(topics, atomic.AddUint64(&topicSequence, 1)-1)
+				if _, e := c.Publish(ctx, topic, json.RawMessage(`{"loadgen":true}`)); e == nil {
 					atomic.AddUint64(&sent, 1)
 				}
 			}
@@ -162,7 +190,8 @@ func main() {
 		DurationMS:  time.Since(started).Milliseconds(),
 		Publishers:  *publishers,
 		Subscribers: *subscribers,
-		Topic:       *topic,
+		Topic:       strings.Join(topics, ","),
+		Topics:      topics,
 		Offered:     offered,
 		Sent:        sent,
 		Received:    received,
@@ -177,8 +206,35 @@ func main() {
 	if err := writeResult(*output, r); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("wrote %s: offered=%d sent=%d received=%d rate_limited=%d\n", *output, r.Offered, r.Sent, r.Received, r.RateLimited)
+	fmt.Printf("wrote %s: topics=%s offered=%d sent=%d received=%d rate_limited=%d\n", *output, strings.Join(topics, ","), r.Offered, r.Sent, r.Received, r.RateLimited)
 }
+
+func topicForSequence(topics []string, sequence uint64) string {
+	if len(topics) == 0 {
+		return ""
+	}
+	return topics[sequence%uint64(len(topics))]
+}
+
+func waitForPublisherTick(ctxDone <-chan struct{}, events <-chan pubsub.Event, ticks <-chan time.Time) (bool, uint64) {
+	var rateLimited uint64
+	for {
+		select {
+		case <-ctxDone:
+			return false, rateLimited
+		case event, open := <-events:
+			if !open {
+				return false, rateLimited
+			}
+			if event.Type == pubsub.EventRateLimited {
+				rateLimited++
+			}
+		case <-ticks:
+			return true, rateLimited
+		}
+	}
+}
+
 func writeResult(path string, r result) error {
 	f, e := os.Create(path)
 	if e != nil {
@@ -188,10 +244,10 @@ func writeResult(path string, r result) error {
 	if strings.HasSuffix(path, ".csv") {
 		w := csv.NewWriter(f)
 		defer w.Flush()
-		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "offered", "sent", "received", "rate_limited", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note"}); e != nil {
+		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "topics", "offered", "sent", "received", "rate_limited", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note"}); e != nil {
 			return e
 		}
-		return w.Write([]string{r.Scenario, r.RunID, r.StartedAt.Format(time.RFC3339Nano), fmt.Sprint(r.DurationMS), fmt.Sprint(r.Publishers), fmt.Sprint(r.Subscribers), r.Topic, fmt.Sprint(r.Offered), fmt.Sprint(r.Sent), fmt.Sprint(r.Received), fmt.Sprint(r.RateLimited), r.GoVersion, r.GOOS, r.GOARCH, fmt.Sprint(r.CPUCount), fmt.Sprint(r.GOMAXPROCS), r.Note})
+		return w.Write([]string{r.Scenario, r.RunID, r.StartedAt.Format(time.RFC3339Nano), fmt.Sprint(r.DurationMS), fmt.Sprint(r.Publishers), fmt.Sprint(r.Subscribers), r.Topic, strings.Join(r.Topics, ","), fmt.Sprint(r.Offered), fmt.Sprint(r.Sent), fmt.Sprint(r.Received), fmt.Sprint(r.RateLimited), r.GoVersion, r.GOOS, r.GOARCH, fmt.Sprint(r.CPUCount), fmt.Sprint(r.GOMAXPROCS), r.Note})
 	}
 	return json.NewEncoder(f).Encode(r)
 }

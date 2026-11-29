@@ -23,6 +23,7 @@ Documentos de origem:
 | Enunciado item 3: tópicos, inscrições, descarte, buffer, transparência | RF02–RF05, RF11–RF12 | T006–T011, T021–T024 | CT02–CT09, CT14 |
 | Enunciado item 4: clientes/medições | RF15–RF16 | T027–T029 | W01–W04 |
 | Enunciado item 5.3: código e documentação | RF15–RF16, RNF06–RNF07 | T001–T002, T026–T030 | `docs/GUIA_EXECUCAO_TESTES.md` + quickstart |
+| CLI aceita vários tópicos por execução (extensão de demonstração/carga) | T031 | T031 | `internal/topiclist/topics_test.go`; testes multi-tópico em `cmd/demo`, `cmd/loadgen`, `internal/broker` e `pkg/pubsub`; `docs/GUIA_EXECUCAO_TESTES.md` |
 
 ## Pontos além do texto literal (propostas, não fatos da fonte)
 

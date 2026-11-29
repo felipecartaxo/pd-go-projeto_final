@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/felipecartaxo/pd-go-projeto_final/internal/topiclist"
 	"github.com/felipecartaxo/pd-go-projeto_final/pkg/pubsub"
 )
 
@@ -19,12 +21,17 @@ func main() {
 	brokers := flag.String("brokers", "127.0.0.1:9001,127.0.0.1:9002", "B1,B2 addresses")
 	prefer := flag.Int("prefer", 1, "preferred broker (1 or 2)")
 	topic := flag.String("topic", "", "topic")
+	topicsFlag := flag.String("topics", "", "comma-separated topics")
 	payload := flag.String("payload", "{}", "JSON payload for pub")
 	payloadFile := flag.String("payload-file", "", "read JSON payload from a UTF-8 file")
 	flag.Parse()
+	topics, err := topiclist.Parse(*topic, *topicsFlag)
+	if err != nil {
+		log.Fatal(err)
+	}
 	parts := strings.Split(*brokers, ",")
-	if len(parts) != 2 || *topic == "" {
-		log.Fatal("-brokers=B1,B2 and -topic are required")
+	if len(parts) != 2 {
+		log.Fatal("-brokers=B1,B2 is required")
 	}
 	c, err := pubsub.NewClient(pubsub.Config{Brokers: [2]string{parts[0], parts[1]}, ClientID: *clientID, PreferredBroker: *prefer})
 	if err != nil {
@@ -38,49 +45,80 @@ func main() {
 	}
 	switch *mode {
 	case "create":
-		err = c.CreateTopic(ctx, *topic)
-		if err == nil {
-			fmt.Print(topicActionOutput("CREATE_TOPIC", *topic))
+		for _, topic := range topics {
+			err = c.CreateTopic(ctx, topic)
+			if err != nil {
+				break
+			}
+			fmt.Print(topicActionOutput("CREATE_TOPIC", topic))
 		}
 	case "delete":
-		err = c.DeleteTopic(ctx, *topic)
-		if err == nil {
-			fmt.Print(topicActionOutput("DELETE_TOPIC", *topic))
+		for _, topic := range topics {
+			err = c.DeleteTopic(ctx, topic)
+			if err != nil {
+				break
+			}
+			fmt.Print(topicActionOutput("DELETE_TOPIC", topic))
 		}
 	case "unsubscribe":
-		err = c.Unsubscribe(ctx, *topic)
-		if err == nil {
-			fmt.Print(topicActionOutput("UNSUBSCRIBE", *topic))
+		for _, topic := range topics {
+			err = c.Unsubscribe(ctx, topic)
+			if err != nil {
+				break
+			}
+			fmt.Print(topicActionOutput("UNSUBSCRIBE", topic))
 		}
 	case "pub":
 		raw, readErr := resolvePayload(*payload, *payloadFile)
 		if readErr != nil {
 			log.Fatal(readErr)
 		}
-		var messageID string
-		messageID, err = c.Publish(ctx, *topic, raw)
+		for _, topic := range topics {
+			messageID, publishErr := c.Publish(ctx, topic, raw)
+			if publishErr != nil {
+				err = publishErr
+				break
+			}
+			fmt.Print(publishOutput(topic, messageID))
+		}
 		if err == nil {
-			fmt.Print(publishOutput(*topic, messageID))
 			waitForPublishEvents(ctx, c, 1*time.Second)
 		}
 	case "sub":
-		ch, e := c.Subscribe(ctx, *topic)
-		if e != nil {
-			err = e
+		messageCases := make([]reflect.SelectCase, 0, len(topics))
+		for _, topic := range topics {
+			ch, subscribeErr := c.Subscribe(ctx, topic)
+			if subscribeErr != nil {
+				err = subscribeErr
+				break
+			}
+			fmt.Printf("subscribed client_id=%s topic=%s broker=%d\n", *clientID, topic, c.ActiveBroker())
+			messageCases = append(messageCases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ch)})
+		}
+		if err != nil {
 			break
 		}
-		fmt.Printf("subscribed client_id=%s topic=%s broker=%d\n", *clientID, *topic, c.ActiveBroker())
+		cases := append(messageCases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(c.Events())})
 		for {
-			select {
-			case m := <-ch:
-				fmt.Printf("%s %s %s\n", m.Topic, m.MessageID, m.Payload)
-			case ev := <-c.Events():
+			selected, value, open := reflect.Select(cases)
+			if selected == len(messageCases) {
+				if !open {
+					return
+				}
+				ev := value.Interface().(pubsub.Event)
 				if ev.Type == pubsub.EventBrokerChanged {
-					fmt.Printf("FAILOVER_OK client_id=%s migrated_to_broker=%d topic=%s\n", *clientID, c.ActiveBroker(), *topic)
+					fmt.Print(failoverOutput(*clientID, c.ActiveBroker(), topics))
 					continue
 				}
-				fmt.Printf("event %s %s\n", ev.Type, ev.Code)
+				fmt.Print(eventOutput(ev))
+				continue
 			}
+			if !open {
+				cases[selected].Chan = reflect.Value{}
+				continue
+			}
+			message := value.Interface().(pubsub.Message)
+			fmt.Printf("%s %s %s\n", message.Topic, message.MessageID, message.Payload)
 		}
 	default:
 		log.Fatal("invalid -mode")
@@ -107,6 +145,13 @@ func topicActionOutput(action, topic string) string {
 
 func publishOutput(topic, messageID string) string {
 	return fmt.Sprintf("PUBLISH sent message_id=%s topic=%s\n", messageID, topic)
+}
+
+func failoverOutput(clientID string, broker int, topics []string) string {
+	if len(topics) == 1 {
+		return fmt.Sprintf("FAILOVER_OK client_id=%s migrated_to_broker=%d topic=%s\n", clientID, broker, topics[0])
+	}
+	return fmt.Sprintf("FAILOVER_OK client_id=%s migrated_to_broker=%d topics=%s\n", clientID, broker, strings.Join(topics, ","))
 }
 
 func eventOutput(ev pubsub.Event) string {

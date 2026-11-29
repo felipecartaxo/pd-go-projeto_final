@@ -62,6 +62,33 @@ func TestPublishOutput(t *testing.T) {
 	}
 }
 
+func TestFailoverOutputKeepsSingleTopicFormatAndListsMultipleTopics(t *testing.T) {
+	tests := []struct {
+		name   string
+		topics []string
+		want   string
+	}{
+		{
+			name:   "single topic compatibility",
+			topics: []string{"auction"},
+			want:   "FAILOVER_OK client_id=sub-1 migrated_to_broker=2 topic=auction\n",
+		},
+		{
+			name:   "multiple topics",
+			topics: []string{"auction", "results"},
+			want:   "FAILOVER_OK client_id=sub-1 migrated_to_broker=2 topics=auction,results\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := failoverOutput("sub-1", 2, tt.topics); got != tt.want {
+				t.Fatalf("failoverOutput() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestEventOutput(t *testing.T) {
 	tests := []struct {
 		name string

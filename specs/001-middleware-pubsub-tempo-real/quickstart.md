@@ -1,6 +1,6 @@
 # Quickstart — execução local e testes
 
-> **Estado da implementação:** T001–T030 fornecem brokers UDP, biblioteca, demo e `loadgen`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos. `go test ./...` foi aprovado; a execução com `-race` e a evidência em máquina limpa permanecem pendentes conforme o checklist de requisitos.
+> **Estado da implementação:** T001–T031 fornecem brokers UDP, biblioteca, demo e `loadgen`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos. `go test ./...` foi aprovado; a execução com `-race` e a evidência em máquina limpa permanecem pendentes conforme o checklist de requisitos.
 
 **ATENÇÃO:** use os comandos como estão documentados. Para o roteiro PowerShell completo, incluindo carga e failover manual, consulte `docs/GUIA_EXECUCAO_TESTES.md`. Não inferir entrega garantida de uma execução local bem-sucedida.
 
@@ -12,6 +12,30 @@
 - No PowerShell do Windows, use o sinalizador e seu valor como argumentos
   separados. Por exemplo, use `-listen 127.0.0.1:9001`, não
   `-listen=127.0.0.1:9001`.
+
+## Vários tópicos por execução
+
+`cmd/demo` e `cmd/loadgen` aceitam `-topics` com nomes separados por vírgula.
+Use essa opção no lugar de `-topic`; combiná-las é inválido. O modo subscribe
+do demo acompanha os tópicos simultaneamente, e o loadgen distribui as
+publicações em round-robin enquanto assina todos os tópicos.
+Execute a inscrição em um terminal e mantenha-o aberto. No terminal publicador,
+execute as linhas a partir da raiz do repositório; `Set-Content` cria o arquivo
+JSON usado pelo comando pub.
+
+```powershell
+go run ./cmd/demo -mode create -client-id multi-admin -prefer 1 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'demo/alpha,demo/beta'
+go run ./cmd/demo -mode sub -client-id multi-sub -prefer 2 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'demo/alpha,demo/beta'
+Set-Content -Path .\multi-topic-payload.json -Value '{"probe":"multi-topic"}' -NoNewline -Encoding ascii
+go run ./cmd/demo -mode pub -client-id multi-pub -prefer 1 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'demo/alpha,demo/beta' -payload-file .\multi-topic-payload.json
+go run ./cmd/loadgen -scenario fanout -duration 10s -publishers 1 -subscribers 2 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'load/alpha,load/beta' -run-id multi-topic -output .\multi-topic.csv
+```
+
+O demo imprime um resultado por tópico (por exemplo,
+`CREATE_TOPIC OK topic=demo/alpha`) e o assinante prefixa cada entrega com seu
+tópico. O loadgen imprime ambos em `topics=...` e registra os campos `topic` e
+`topics` no arquivo exportado. Operações create/delete do demo são sequenciais,
+não uma transação atômica entre tópicos.
 
 ## 1. Executar os dois brokers
 

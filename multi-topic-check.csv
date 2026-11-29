@@ -1,0 +1,2 @@
+scenario,run_id,started_at,duration_ms,publishers,subscribers,topic,topics,offered,sent,received,rate_limited,go_version,goos,goarch,cpu_count,gomaxprocs,note
+fanout,multi-topic-check,2026-11-29T14:47:14.733096-03:00,2000,1,2,"load/multi-alpha,load/multi-beta","load/multi-alpha,load/multi-beta",99,99,198,0,go1.26.1,windows,amd64,12,1,sent is a local UDP send attempt; received is observed DELIVER; failover requires stopping/restarting B1 externally

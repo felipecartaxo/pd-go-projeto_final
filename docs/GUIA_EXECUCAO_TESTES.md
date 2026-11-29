@@ -19,6 +19,10 @@ go version
 Get-Location
 ```
 
+No Windows, use Go 1.26.2 ou mais recente. Go 1.26.0/1.26.1 têm uma falha
+upstream no recebimento UDP que pode causar corrupção de memória/crash sob
+carga (`golang/go#78041`).
+
 Use as portas UDP `9001` e `9002`, que devem estar livres. Se forem usadas por
 outro processo, escolha outras portas e atualize os endereços em todos os
 comandos. Para cada execução do roteiro, recomenda-se um tópico novo, por
@@ -669,6 +673,85 @@ professor/failover <message_id> {"teste":"apos-failover"}
 inscrita enquanto o cliente migra do broker indisponível para o alternativo.
 Publicações enviadas durante a troca podem se perder; o failover não faz replay.
 Depois do teste, reinicie B1 como descrito no passo 7 do roteiro geral.
+
+## Testar múltiplos tópicos na mesma execução
+
+Os brokers devem estar ativos nos Terminais 1 e 2. Use nomes novos, pois a
+criação de tópicos existentes retorna erro.
+
+**Terminal 3 — criar dois tópicos com uma única execução:**
+
+```powershell
+go run ./cmd/demo -mode create -client-id multi-admin -prefer 1 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'demo/multi-alpha,demo/multi-beta'
+```
+
+Saída esperada:
+
+```text
+CREATE_TOPIC OK topic=demo/multi-alpha
+CREATE_TOPIC OK topic=demo/multi-beta
+```
+
+**Terminal 4 — inscrever-se nos dois tópicos na mesma execução** (deixe o
+processo executando):
+
+```powershell
+go run ./cmd/demo -mode sub -client-id multi-sub -prefer 2 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'demo/multi-alpha,demo/multi-beta'
+```
+
+Saída inicial esperada:
+
+```text
+subscribed client_id=multi-sub topic=demo/multi-alpha broker=2
+subscribed client_id=multi-sub topic=demo/multi-beta broker=2
+```
+
+**Terminal 5 — publicar nos dois tópicos:**
+
+Execute a linha abaixo no Terminal 5, a partir da raiz do repositório. Ela é
+autocontida: cria o arquivo JSON no diretório atual e então o passa ao demo.
+
+```powershell
+$payloadFile = Join-Path (Get-Location) 'multi-topic-payload.json'; Set-Content -Path $payloadFile -Value '{"probe":"multi-topic"}' -NoNewline -Encoding ascii; go run ./cmd/demo -mode pub -client-id multi-pub -prefer 1 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'demo/multi-alpha,demo/multi-beta' -payload-file $payloadFile
+```
+
+Para conferir o conteúdo antes de publicar, execute:
+
+```powershell
+Get-Content -Raw -Path $payloadFile
+```
+
+O resultado deve ser `{"probe":"multi-topic"}`.
+
+Saídas esperadas: duas linhas `PUBLISH sent ...`, uma por tópico, no Terminal
+5; no Terminal 4, uma entrega por tópico, com os IDs correspondentes, por
+exemplo:
+
+```text
+demo/multi-alpha <message_id> {"probe":"multi-topic"}
+demo/multi-beta <message_id> {"probe":"multi-topic"}
+```
+
+**Terminal 7 — verificar `loadgen` com round-robin:**
+
+```powershell
+go run ./cmd/loadgen -scenario fanout -duration 2s -publishers 1 -subscribers 2 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'load/multi-alpha,load/multi-beta' -run-id multi-topic-check -gomaxprocs 1 -output .\multi-topic-check.csv
+```
+
+Saída esperada no formato:
+
+```text
+wrote .\multi-topic-check.csv: topics=load/multi-alpha,load/multi-beta offered=<n> sent=<n> received=<n> rate_limited=<n>
+```
+
+Os valores de carga variam por execução.
+
+**O que testa:** parsing da lista,
+operações em múltiplos tópicos, inscrições simultâneas e distribuição de
+publicações do loadgen em round-robin. `-topic` continua compatível para uma
+única opção; `-topic` e `-topics` juntos, tópicos vazios ou duplicados são
+rejeitados. Create/delete percorrem a lista sequencialmente e não são
+transacionais.
 
 ## Saídas e limitações a considerar
 

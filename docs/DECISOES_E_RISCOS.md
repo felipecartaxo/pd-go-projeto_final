@@ -99,22 +99,41 @@
 
 ## D13 — Perfil de carga reprodutível no runtime Windows observado
 
-- **Contexto:** o fan-out com 100 clientes simultâneos reproduziu uma falha
-  fatal no runtime de rede do Go 1.26.1 para Windows (`internal/poll` e
-  `sync.Pool`), fora do código do middleware. A mesma execução com 20
-  assinantes completou e gerou CSV.
-- **Escolha de execução:** o roteiro padrão usa 20 assinantes para fan-out e
-  fairness e inicia o `loadgen` com `-gomaxprocs 1`, mantendo clientes e
-  goroutines concorrentes, mas sem paralelismo de threads do runtime afetado.
-  `-Stress` preserva a opção de executar 100 assinantes no fan-out e 30 no
-  fairness em um ambiente que suporte essa carga.
-- **Impacto:** não altera protocolo, biblioteca, filas ou semântica de
-  entrega. Resultados de estresse devem registrar versão do Go, SO e hardware;
-  uma falha do runtime deve ser reportada como limitação do ambiente, não como
-  sucesso de throughput.
-- **Verificação:** `TestDecodeSupportsConcurrentCallers`, cargas padrão do
-  roteiro e o CSV gerado em cada execução concluída.
-- **Situação:** implementado no roteiro de testes.
+- **Contexto:** cargas UDP no Windows com Go 1.26.1 reproduziram crash fatal em
+  `encoding/json` durante `Client.readLoop`. A falha decorre da regressão
+  upstream de corrupção no recebimento UDP do runtime Windows, registrada em
+  `golang/go#78041` e corrigida no Go 1.26.2; não é uma falha do parser JSON do
+  middleware.
+- **Escolha de execução:** usar Go 1.26.2 ou mais recente no Windows. `-gomaxprocs 1`
+  mantém o perfil de carga documentado/reproduzível, mas não corrige a falha
+  do runtime antigo. Registrar versão do Go, SO e hardware em testes de carga.
+- **Impacto:** não altera protocolo ou semântica Pub/Sub; a disponibilidade
+  depende de usar o runtime corrigido para ensaios UDP sob carga.
+- **Verificação:** o cenário burst documentado falhou sob Go 1.26.1 e passou
+  sob Go 1.26.2 (10.487 publicações oferecidas/enviadas, 51.940 entregas e
+  7.889 eventos de rate limit nesta execução); `go test ./...` também passou
+  com Go 1.26.2.
+- **Situação:** workaround e evidência registrados; a correção pertence ao
+  runtime Go.
+
+## D14 — Múltiplos tópicos nas CLIs de demonstração e carga
+
+- **Contexto:** o broker e `pkg/pubsub.Client` já suportam múltiplos tópicos
+  simultâneos; `cmd/demo` e `cmd/loadgen` aceitavam somente um `-topic` por
+  invocação, dificultando demonstrar esse comportamento numa execução.
+- **Escolha:** adicionar `-topics` como lista separada por vírgulas, mantendo
+  `-topic` para compatibilidade. `cmd/demo` executa a operação solicitada em
+  cada tópico e mantém inscrições simultâneas no modo `sub`. `cmd/loadgen`
+  inscreve cada consumidor em todos os tópicos e distribui publicações em
+  round-robin entre eles.
+- **Impacto:** não altera protocolo, catálogo, brokers ou semântica best effort.
+  Uma invocação de `create`/`delete` pode concluir parcialmente se uma operação
+  posterior falhar; o catálogo não oferece transação multi-tópico.
+- **Origem da escolha:** usuário selecionou ambos os CLIs e a estratégia
+  round-robin para carga.
+- **Situação:** implementado e validado na tarefa T031; `go test ./...` passou
+  e smoke test local confirmou create, subscribe e publish em dois tópicos,
+  além de carga round-robin em `cmd/loadgen`.
 
 ## Recomendação de revisão pela equipe
 

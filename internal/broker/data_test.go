@@ -142,6 +142,40 @@ func TestPublishDeliversBestEffortWithoutACK(t *testing.T) {
 	}
 }
 
+func TestOneSessionCanPublishAndSubscribeAcrossMultipleTopics(t *testing.T) {
+	now := time.Unix(100, 0)
+	server := newDataTestServer(t, &now, nil)
+	creator, publisher, subscriber := testAddr(10001), testAddr(10002), testAddr(10003)
+	registerControl(t, server, creator, "creator")
+	registerControl(t, server, publisher, "publisher")
+	registerControl(t, server, subscriber, "subscriber")
+	for _, topic := range []string{"auction", "results"} {
+		createTopic(t, server, creator, "creator", topic)
+		subscribeTopic(t, server, subscriber, "subscriber", topic)
+	}
+
+	for _, publication := range []protocol.Envelope{
+		publishEnvelope("publish-auction", "publisher", "auction-1", "auction"),
+		publishEnvelope("publish-results", "publisher", "results-1", "results"),
+	} {
+		if reply, _, hasReply := server.handle(publication, publisher); hasReply || reply.Type != "" {
+			t.Fatalf("PUBLISH(%s) got response %#v; successful data publish has no ACK", publication.Topic, reply)
+		}
+	}
+
+	deliveries := make(map[string]string)
+	for range 2 {
+		for _, outbound := range server.collectOutbounds(now) {
+			if outbound.envelope.Type == protocol.TypeDeliver {
+				deliveries[outbound.envelope.Topic] = outbound.envelope.MessageID
+			}
+		}
+	}
+	if deliveries["auction"] != "auction-1" || deliveries["results"] != "results-1" {
+		t.Fatalf("deliveries = %v, want auction-1 and results-1 on their topics", deliveries)
+	}
+}
+
 func TestServerDeliversOverUDPWithoutPositivePublishACK(t *testing.T) {
 	now := time.Unix(100, 0)
 	server := newDataTestServer(t, &now, nil)

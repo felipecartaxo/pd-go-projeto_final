@@ -48,6 +48,8 @@
 - [x] **T028 — CLI `cmd/loadgen` e exportação.** Cenários `fanout`, `burst`, `fairness`, `failover`, sementes/config fixas, timestamps, CSV/JSON com unidades e causas de descarte. **Dep.:** T025, T026. **Aceite:** testes com N produtores/M consumidores geram arquivo analisável.
 - [x] **T029 — Suite de aceitação, falhas e sobrecarga.** Implementar matriz de `docs/PLANO_DE_TESTES.md`, incluindo NO_SUBSCRIBERS, drop-oldest, B1 falho, B1 reiniciado e fairness. **Dep.:** T026–T028. **Aceite:** comandos manuais reproduzíveis, resultados registrados, ausência de travamentos.
 - [x] **T030 — Documentação final da entrega.** Atualizar README, `docs/BIBLIOTECA.md`, quickstart, métricas e limitações para **código realmente testado**, não promessas. **Dep.:** T029. **Aceite:** colega em máquina limpa consegue instalar Go, rodar os brokers/demo/carga e importar biblioteca; explicar resultados e tradeoffs.
+- [x] **T031 — Suporte a múltiplos tópicos nas CLIs.** Adicionar `-topics` separado por vírgulas a `cmd/demo` e `cmd/loadgen`, mantendo `-topic` compatível; demo executa a operação solicitada em todos, assinando todos em uma execução, e loadgen assina todos e publica em round-robin. **Aceite:** testes de parsing, roteamento por tópico e exportação; `go test ./...` passa; docs e decisão D14 refletem o comportamento.
+- [x] **T032 — Isolar métricas de rate limit do ritmo de publicação.** Consumir eventos `RATE_LIMITED` sem que cada evento dispare outra publicação; a publicação do `loadgen` continua limitada ao tick do cenário. **Aceite:** teste unitário cobre evento sem tick, teste de rajada não entra em realimentação e `go test ./...` passa.
 
 ## Rastreabilidade resumida
 
@@ -62,6 +64,8 @@
 | RF12 | T024–T025, T029 |
 | RF14 | T003, T012, T020 |
 | RF15, RF16 | T026–T030 |
+| CLI multi-tópico (extensão de demonstração/carga) | T031 |
+| Cadência de publicação independente de notificações `RATE_LIMITED` | T032 — `cmd/loadgen/main_test.go`; execução do cenário burst |
 
 ## Convenção de trabalho com Codex
 

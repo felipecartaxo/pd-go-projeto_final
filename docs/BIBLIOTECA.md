@@ -38,6 +38,24 @@ No modo `sub`, entregas aparecem como `topic message_id payload`. O aviso
 ativo. `PUBLISH sent` significa apenas que o datagrama foi enviado pelo socket
 local; não confirma entrega.
 
+As CLIs aceitam um tópico com `-topic` ou vários com `-topics` separados por
+vírgula (não use as duas opções na mesma execução). Execute a inscrição em um
+terminal separado e mantenha-o aberto; no terminal publicador, a linha
+`Set-Content` cria o arquivo que a linha seguinte passa para `-payload-file`.
+Execute as linhas a partir da raiz do repositório.
+
+```powershell
+go run ./cmd/demo -mode sub -client-id sub-demo -prefer 1 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'leilao/lances,leilao/ofertas'
+Set-Content -Path .\multi-topic-payload.json -Value '{"valor":120}' -NoNewline -Encoding ascii
+go run ./cmd/demo -mode pub -client-id pub-demo -prefer 2 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'leilao/lances,leilao/ofertas' -payload-file .\multi-topic-payload.json
+```
+
+O assinante mantém as duas inscrições na mesma execução e exibe o tópico de
+cada entrega. `create`, `delete` e `unsubscribe` também percorrem a lista,
+sequencialmente e sem transação multi-tópico. `cmd/loadgen -topics` assina
+todos os tópicos para cada consumidor e publica neles em round-robin.
+`docs/GUIA_EXECUCAO_TESTES.md` contém o roteiro manual completo.
+
 ## Uso esperado
 
 ```go
