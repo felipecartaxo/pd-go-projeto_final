@@ -1,6 +1,6 @@
 # Quickstart — execução local e testes
 
-> **Estado da implementação:** T001–T031 fornecem brokers UDP, biblioteca, demo e `loadgen`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos. `go test ./...` foi aprovado; a execução com `-race` e a evidência em máquina limpa permanecem pendentes conforme o checklist de requisitos.
+> **Estado da implementação:** T001–T033 fornecem brokers UDP, biblioteca, demo e `loadgen`. O `loadgen` registra latência média e P50/P95/P99 agregadas e por assinante em JSON/CSV; veja a semântica e as limitações em `docs/METRICAS.md`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos.
 
 **ATENÇÃO:** use os comandos como estão documentados. Para o roteiro PowerShell completo, incluindo carga e failover manual, consulte `docs/GUIA_EXECUCAO_TESTES.md`. Não inferir entrega garantida de uma execução local bem-sucedida.
 
@@ -34,8 +34,12 @@ go run ./cmd/loadgen -scenario fanout -duration 10s -publishers 1 -subscribers 2
 O demo imprime um resultado por tópico (por exemplo,
 `CREATE_TOPIC OK topic=demo/alpha`) e o assinante prefixa cada entrega com seu
 tópico. O loadgen imprime ambos em `topics=...` e registra os campos `topic` e
-`topics` no arquivo exportado. Operações create/delete do demo são sequenciais,
-não uma transação atômica entre tópicos.
+`topics` no arquivo exportado. O resumo de execução também inclui
+`latency_mean_ms`, `latency_p50_ms`, `latency_p95_ms`, `latency_p99_ms`,
+`latency_samples` e `percentile_samples`; JSON/CSV incluem ainda os resultados
+por assinante. Consulte `docs/METRICAS.md` para a definição e limitações da
+medição. Operações create/delete do demo são sequenciais, não uma transação
+atômica entre tópicos.
 
 ## 1. Executar os dois brokers
 

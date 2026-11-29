@@ -20,24 +20,32 @@ import (
 )
 
 type result struct {
-	Scenario    string    `json:"scenario"`
-	RunID       string    `json:"run_id"`
-	StartedAt   time.Time `json:"started_at"`
-	DurationMS  int64     `json:"duration_ms"`
-	Publishers  int       `json:"publishers"`
-	Subscribers int       `json:"subscribers"`
-	Topic       string    `json:"topic"`
-	Topics      []string  `json:"topics"`
-	Offered     uint64    `json:"offered"`
-	Sent        uint64    `json:"sent"`
-	Received    uint64    `json:"received"`
-	RateLimited uint64    `json:"rate_limited"`
-	GoVersion   string    `json:"go_version"`
-	GOOS        string    `json:"goos"`
-	GOARCH      string    `json:"goarch"`
-	CPUCount    int       `json:"cpu_count"`
-	GOMAXPROCS  int       `json:"gomaxprocs"`
-	Note        string    `json:"note"`
+	Scenario                 string                    `json:"scenario"`
+	RunID                    string                    `json:"run_id"`
+	StartedAt                time.Time                 `json:"started_at"`
+	DurationMS               int64                     `json:"duration_ms"`
+	Publishers               int                       `json:"publishers"`
+	Subscribers              int                       `json:"subscribers"`
+	Topic                    string                    `json:"topic"`
+	Topics                   []string                  `json:"topics"`
+	Offered                  uint64                    `json:"offered"`
+	Sent                     uint64                    `json:"sent"`
+	Received                 uint64                    `json:"received"`
+	RateLimited              uint64                    `json:"rate_limited"`
+	LatencySamples           uint64                    `json:"latency_samples"`
+	LatencyPercentileSamples int                       `json:"latency_percentile_samples"`
+	LatencyUnmeasured        uint64                    `json:"latency_unmeasured"`
+	LatencyMeanMS            float64                   `json:"latency_mean_ms"`
+	LatencyP50MS             float64                   `json:"latency_p50_ms"`
+	LatencyP95MS             float64                   `json:"latency_p95_ms"`
+	LatencyP99MS             float64                   `json:"latency_p99_ms"`
+	SubscriberMetrics        []subscriberLatencyResult `json:"subscriber_metrics"`
+	GoVersion                string                    `json:"go_version"`
+	GOOS                     string                    `json:"goos"`
+	GOARCH                   string                    `json:"goarch"`
+	CPUCount                 int                       `json:"cpu_count"`
+	GOMAXPROCS               int                       `json:"gomaxprocs"`
+	Note                     string                    `json:"note"`
 }
 
 func main() {
@@ -105,11 +113,16 @@ func main() {
 			log.Printf("create topic %q: %v (continuing if it already exists)", topic, err)
 		}
 	}
-	var received, limited uint64
+	var received, limited, latencyUnmeasured uint64
 	var clients []*pubsub.Client
 	var wg sync.WaitGroup
+	latency := newLatencyCollector(maxLatencySamples, started.UnixNano())
+	perSubscriberSampleLimit := maxLatencySamples / *subscribers
+	subscriberLatencies := make([]*latencyCollector, *subscribers)
+	subscriberReceived := make([]uint64, *subscribers)
 	for i := 0; i < *subscribers; i++ {
-		c, e := pubsub.NewClient(cfg(fmt.Sprintf("loadgen-sub-%d", i), 1+i%2))
+		subscriberID := fmt.Sprintf("loadgen-sub-%d", i)
+		c, e := pubsub.NewClient(cfg(subscriberID, 1+i%2))
 		if e != nil {
 			log.Fatal(e)
 		}
@@ -125,12 +138,14 @@ func main() {
 			messageCases = append(messageCases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ch)})
 		}
 		clients = append(clients, c)
+		subscriberIndex := i
+		subscriberLatencies[subscriberIndex] = newLatencyCollector(perSubscriberSampleLimit, started.UnixNano()+int64(i)+1)
 		wg.Add(1)
 		selectCases := append(messageCases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ctx.Done())})
-		go func(cases []reflect.SelectCase) {
+		go func(cases []reflect.SelectCase, index int) {
 			defer wg.Done()
 			for {
-				selected, _, open := reflect.Select(cases)
+				selected, messageValue, open := reflect.Select(cases)
 				if selected == len(cases)-1 {
 					return
 				}
@@ -138,9 +153,17 @@ func main() {
 					cases[selected].Chan = reflect.Value{}
 					continue
 				}
+				message := messageValue.Interface().(pubsub.Message)
 				atomic.AddUint64(&received, 1)
+				subscriberReceived[index]++
+				if measured, ok := measureLatency(message.Payload, executionID, started, time.Now()); ok {
+					latency.Add(measured)
+					subscriberLatencies[index].Add(measured)
+				} else {
+					atomic.AddUint64(&latencyUnmeasured, 1)
+				}
 			}
-		}(selectCases)
+		}(selectCases, subscriberIndex)
 	}
 	var offered, sent uint64
 	var topicSequence uint64
@@ -172,7 +195,12 @@ func main() {
 				}
 				atomic.AddUint64(&offered, 1)
 				topic := topicForSequence(topics, atomic.AddUint64(&topicSequence, 1)-1)
-				if _, e := c.Publish(ctx, topic, json.RawMessage(`{"loadgen":true}`)); e == nil {
+				payload, marshalErr := json.Marshal(loadgenPayload{RunID: executionID, SentAtElapsedNS: time.Since(started).Nanoseconds()})
+				if marshalErr != nil {
+					log.Printf("encode loadgen payload: %v", marshalErr)
+					continue
+				}
+				if _, e := c.Publish(ctx, topic, payload); e == nil {
 					atomic.AddUint64(&sent, 1)
 				}
 			}
@@ -183,30 +211,50 @@ func main() {
 		_ = c.Close()
 	}
 	wg.Wait()
+	latencySummary := latency.Snapshot()
+	subscriberMetrics := make([]subscriberLatencyResult, *subscribers)
+	for i := range subscriberMetrics {
+		subscriberMetrics[i] = subscriberLatencyResult{
+			ClientID: fmt.Sprintf("loadgen-sub-%d", i),
+			Received: subscriberReceived[i],
+			Latency:  subscriberLatencies[i].Snapshot(),
+		}
+	}
 	r := result{
-		Scenario:    *scenario,
-		RunID:       executionID,
-		StartedAt:   started,
-		DurationMS:  time.Since(started).Milliseconds(),
-		Publishers:  *publishers,
-		Subscribers: *subscribers,
-		Topic:       strings.Join(topics, ","),
-		Topics:      topics,
-		Offered:     offered,
-		Sent:        sent,
-		Received:    received,
-		RateLimited: limited,
-		GoVersion:   runtime.Version(),
-		GOOS:        runtime.GOOS,
-		GOARCH:      runtime.GOARCH,
-		CPUCount:    runtime.NumCPU(),
-		GOMAXPROCS:  runtime.GOMAXPROCS(0),
-		Note:        "sent is a local UDP send attempt; received is observed DELIVER; failover requires stopping/restarting B1 externally",
+		Scenario:                 *scenario,
+		RunID:                    executionID,
+		StartedAt:                started,
+		DurationMS:               time.Since(started).Milliseconds(),
+		Publishers:               *publishers,
+		Subscribers:              *subscribers,
+		Topic:                    strings.Join(topics, ","),
+		Topics:                   topics,
+		Offered:                  offered,
+		Sent:                     sent,
+		Received:                 received,
+		RateLimited:              limited,
+		LatencySamples:           latencySummary.Samples,
+		LatencyPercentileSamples: latencySummary.PercentileSamples,
+		LatencyUnmeasured:        latencyUnmeasured,
+		LatencyMeanMS:            latencySummary.MeanMS,
+		LatencyP50MS:             latencySummary.P50MS,
+		LatencyP95MS:             latencySummary.P95MS,
+		LatencyP99MS:             latencySummary.P99MS,
+		SubscriberMetrics:        subscriberMetrics,
+		GoVersion:                runtime.Version(),
+		GOOS:                     runtime.GOOS,
+		GOARCH:                   runtime.GOARCH,
+		CPUCount:                 runtime.NumCPU(),
+		GOMAXPROCS:               runtime.GOMAXPROCS(0),
+		Note:                     "latency is publication timestamp to observed DELIVER in the loadgen process; sent is a local UDP send attempt; delivery is best effort",
 	}
 	if err := writeResult(*output, r); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("wrote %s: topics=%s offered=%d sent=%d received=%d rate_limited=%d\n", *output, strings.Join(topics, ","), r.Offered, r.Sent, r.Received, r.RateLimited)
+	fmt.Printf("wrote %s: topics=%s offered=%d sent=%d received=%d rate_limited=%d latency_mean_ms=%.3f latency_p50_ms=%.3f latency_p95_ms=%.3f latency_p99_ms=%.3f latency_samples=%d percentile_samples=%d latency_unmeasured=%d\n",
+		*output, strings.Join(topics, ","), r.Offered, r.Sent, r.Received, r.RateLimited,
+		r.LatencyMeanMS, r.LatencyP50MS, r.LatencyP95MS, r.LatencyP99MS,
+		r.LatencySamples, r.LatencyPercentileSamples, r.LatencyUnmeasured)
 }
 
 func topicForSequence(topics []string, sequence uint64) string {
@@ -243,11 +291,27 @@ func writeResult(path string, r result) error {
 	defer f.Close()
 	if strings.HasSuffix(path, ".csv") {
 		w := csv.NewWriter(f)
-		defer w.Flush()
-		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "topics", "offered", "sent", "received", "rate_limited", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note"}); e != nil {
+		subscriberMetrics, marshalErr := json.Marshal(r.SubscriberMetrics)
+		if marshalErr != nil {
+			return fmt.Errorf("marshal subscriber metrics: %w", marshalErr)
+		}
+		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "topics", "offered", "sent", "received", "rate_limited", "latency_samples", "latency_percentile_samples", "latency_unmeasured", "latency_mean_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms", "subscriber_metrics_json", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note"}); e != nil {
 			return e
 		}
-		return w.Write([]string{r.Scenario, r.RunID, r.StartedAt.Format(time.RFC3339Nano), fmt.Sprint(r.DurationMS), fmt.Sprint(r.Publishers), fmt.Sprint(r.Subscribers), r.Topic, strings.Join(r.Topics, ","), fmt.Sprint(r.Offered), fmt.Sprint(r.Sent), fmt.Sprint(r.Received), fmt.Sprint(r.RateLimited), r.GoVersion, r.GOOS, r.GOARCH, fmt.Sprint(r.CPUCount), fmt.Sprint(r.GOMAXPROCS), r.Note})
+		if e = w.Write([]string{
+			r.Scenario, r.RunID, r.StartedAt.Format(time.RFC3339Nano), fmt.Sprint(r.DurationMS),
+			fmt.Sprint(r.Publishers), fmt.Sprint(r.Subscribers), r.Topic, strings.Join(r.Topics, ","),
+			fmt.Sprint(r.Offered), fmt.Sprint(r.Sent), fmt.Sprint(r.Received), fmt.Sprint(r.RateLimited),
+			fmt.Sprint(r.LatencySamples), fmt.Sprint(r.LatencyPercentileSamples), fmt.Sprint(r.LatencyUnmeasured),
+			fmt.Sprintf("%.3f", r.LatencyMeanMS), fmt.Sprintf("%.3f", r.LatencyP50MS),
+			fmt.Sprintf("%.3f", r.LatencyP95MS), fmt.Sprintf("%.3f", r.LatencyP99MS),
+			string(subscriberMetrics), r.GoVersion, r.GOOS, r.GOARCH, fmt.Sprint(r.CPUCount),
+			fmt.Sprint(r.GOMAXPROCS), r.Note,
+		}); e != nil {
+			return e
+		}
+		w.Flush()
+		return w.Error()
 	}
 	return json.NewEncoder(f).Encode(r)
 }

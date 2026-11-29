@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,24 +16,43 @@ import (
 func TestWriteResultJSONExportsEachMetric(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "results.json")
 	want := result{
-		Scenario:    "fairness",
-		RunID:       "run-001",
-		StartedAt:   time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
-		DurationMS:  15000,
-		Publishers:  2,
-		Subscribers: 20,
-		Topic:       "leilao/lances",
-		Topics:      []string{"leilao/lances", "leilao/resultado"},
-		Offered:     900,
-		Sent:        800,
-		Received:    700,
-		RateLimited: 100,
-		GoVersion:   "go1.26.1",
-		GOOS:        "windows",
-		GOARCH:      "amd64",
-		CPUCount:    8,
-		GOMAXPROCS:  1,
-		Note:        "test result",
+		Scenario:                 "fairness",
+		RunID:                    "run-001",
+		StartedAt:                time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
+		DurationMS:               15000,
+		Publishers:               2,
+		Subscribers:              20,
+		Topic:                    "leilao/lances",
+		Topics:                   []string{"leilao/lances", "leilao/resultado"},
+		Offered:                  900,
+		Sent:                     800,
+		Received:                 700,
+		RateLimited:              100,
+		LatencySamples:           680,
+		LatencyPercentileSamples: 680,
+		LatencyUnmeasured:        20,
+		LatencyMeanMS:            4.25,
+		LatencyP50MS:             3.1,
+		LatencyP95MS:             8.7,
+		LatencyP99MS:             12.4,
+		SubscriberMetrics: []subscriberLatencyResult{{
+			ClientID: "loadgen-sub-0",
+			Received: 35,
+			Latency: latencyMetrics{
+				Samples:           35,
+				PercentileSamples: 35,
+				MeanMS:            4.5,
+				P50MS:             3.2,
+				P95MS:             9.1,
+				P99MS:             11.7,
+			},
+		}},
+		GoVersion:  "go1.26.1",
+		GOOS:       "windows",
+		GOARCH:     "amd64",
+		CPUCount:   8,
+		GOMAXPROCS: 1,
+		Note:       "test result",
 	}
 
 	if err := writeResult(path, want); err != nil {
@@ -48,12 +69,15 @@ func TestWriteResultJSONExportsEachMetric(t *testing.T) {
 	}
 
 	for field, expected := range map[string]uint64{
-		"publishers":   2,
-		"subscribers":  20,
-		"offered":      900,
-		"sent":         800,
-		"received":     700,
-		"rate_limited": 100,
+		"publishers":                 2,
+		"subscribers":                20,
+		"offered":                    900,
+		"sent":                       800,
+		"received":                   700,
+		"rate_limited":               100,
+		"latency_samples":            680,
+		"latency_percentile_samples": 680,
+		"latency_unmeasured":         20,
 	} {
 		value, ok := got[field]
 		if !ok {
@@ -68,37 +92,79 @@ func TestWriteResultJSONExportsEachMetric(t *testing.T) {
 		if actual != expected {
 			t.Errorf("JSON result %q = %d, want %d", field, actual, expected)
 		}
-		var topics []string
-		if err := json.Unmarshal(got["topics"], &topics); err != nil {
-			t.Fatalf("JSON result topics = %s; expected topic list: %v", got["topics"], err)
+	}
+	for field, expected := range map[string]float64{
+		"latency_mean_ms": 4.25,
+		"latency_p50_ms":  3.1,
+		"latency_p95_ms":  8.7,
+		"latency_p99_ms":  12.4,
+	} {
+		var actual float64
+		if err := json.Unmarshal(got[field], &actual); err != nil {
+			t.Errorf("JSON result %q = %s; expected number: %v", field, got[field], err)
+			continue
 		}
-		if strings.Join(topics, ",") != "leilao/lances,leilao/resultado" {
-			t.Fatalf("JSON result topics = %v", topics)
+		if actual != expected {
+			t.Errorf("JSON result %q = %f, want %f", field, actual, expected)
 		}
+	}
+	var topics []string
+	if err := json.Unmarshal(got["topics"], &topics); err != nil {
+		t.Fatalf("JSON result topics = %s; expected topic list: %v", got["topics"], err)
+	}
+	if strings.Join(topics, ",") != "leilao/lances,leilao/resultado" {
+		t.Fatalf("JSON result topics = %v", topics)
+	}
+	var subscribers []subscriberLatencyResult
+	if err := json.Unmarshal(got["subscriber_metrics"], &subscribers); err != nil {
+		t.Fatalf("JSON subscriber metrics = %s; expected structured data: %v", got["subscriber_metrics"], err)
+	}
+	if len(subscribers) != 1 || subscribers[0].ClientID != "loadgen-sub-0" ||
+		subscribers[0].Latency.P95MS != 9.1 || subscribers[0].Received != 35 {
+		t.Fatalf("JSON subscriber metrics = %#v", subscribers)
 	}
 }
 
 func TestWriteResultCSVIncludesEnvironmentAndRunIdentity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "results.csv")
 	want := result{
-		Scenario:    "fanout",
-		RunID:       "run-001",
-		StartedAt:   time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
-		DurationMS:  30000,
-		Publishers:  1,
-		Subscribers: 20,
-		Topic:       "loadgen/fanout-manual",
-		Topics:      []string{"loadgen/fanout-manual", "loadgen/fanout-result"},
-		Offered:     1499,
-		Sent:        1499,
-		Received:    29980,
-		RateLimited: 0,
-		GoVersion:   "go1.26.1",
-		GOOS:        "windows",
-		GOARCH:      "amd64",
-		CPUCount:    8,
-		GOMAXPROCS:  1,
-		Note:        "test result",
+		Scenario:                 "fanout",
+		RunID:                    "run-001",
+		StartedAt:                time.Date(2026, time.November, 21, 12, 0, 0, 0, time.UTC),
+		DurationMS:               30000,
+		Publishers:               1,
+		Subscribers:              20,
+		Topic:                    "loadgen/fanout-manual",
+		Topics:                   []string{"loadgen/fanout-manual", "loadgen/fanout-result"},
+		Offered:                  1499,
+		Sent:                     1499,
+		Received:                 29980,
+		RateLimited:              0,
+		LatencySamples:           29980,
+		LatencyPercentileSamples: 29980,
+		LatencyUnmeasured:        0,
+		LatencyMeanMS:            3.125,
+		LatencyP50MS:             2.5,
+		LatencyP95MS:             6.75,
+		LatencyP99MS:             10.125,
+		SubscriberMetrics: []subscriberLatencyResult{{
+			ClientID: "loadgen-sub-0",
+			Received: 1499,
+			Latency: latencyMetrics{
+				Samples:           1499,
+				PercentileSamples: 1499,
+				MeanMS:            3.125,
+				P50MS:             2.5,
+				P95MS:             6.75,
+				P99MS:             10.125,
+			},
+		}},
+		GoVersion:  "go1.26.1",
+		GOOS:       "windows",
+		GOARCH:     "amd64",
+		CPUCount:   8,
+		GOMAXPROCS: 1,
+		Note:       "test result",
 	}
 
 	if err := writeResult(path, want); err != nil {
@@ -124,12 +190,52 @@ func TestWriteResultCSVIncludesEnvironmentAndRunIdentity(t *testing.T) {
 		"go1.26.1",
 		"windows",
 		"amd64",
+		"latency_mean_ms",
+		"latency_p50_ms",
+		"latency_p95_ms",
+		"latency_p99_ms",
+		"subscriber_metrics_json",
+		"3.125",
+		"6.750",
 	} {
 		if !strings.Contains(text, field) {
 			t.Errorf("CSV result missing %q:\n%s", field, text)
 		}
 	}
-
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(file).ReadAll()
+	if closeErr := file.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatalf("parse CSV result: %v", err)
+	}
+	if len(records) != 2 || len(records[0]) != len(records[1]) {
+		t.Fatalf("CSV records have inconsistent shape: %d rows", len(records))
+	}
+	columns := make(map[string]string, len(records[0]))
+	for i, name := range records[0] {
+		columns[name] = records[1][i]
+	}
+	if columns["latency_p95_ms"] != "6.750" {
+		t.Errorf("CSV latency_p95_ms = %q, want 6.750", columns["latency_p95_ms"])
+	}
+	if columns["latency_samples"] != "29980" {
+		t.Errorf("CSV latency_samples = %q, want 29980", columns["latency_samples"])
+	}
+	var subscribers []subscriberLatencyResult
+	if err := json.Unmarshal([]byte(columns["subscriber_metrics_json"]), &subscribers); err != nil {
+		t.Fatalf("parse CSV subscriber_metrics_json: %v", err)
+	}
+	if len(subscribers) != 1 || subscribers[0].Latency.P99MS != 10.125 {
+		t.Fatalf("CSV subscriber metrics = %#v", subscribers)
+	}
+	if _, err := strconv.ParseFloat(columns["latency_mean_ms"], 64); err != nil {
+		t.Errorf("CSV latency_mean_ms is not numeric: %q", columns["latency_mean_ms"])
+	}
 }
 
 func TestTopicForSequenceUsesRoundRobin(t *testing.T) {

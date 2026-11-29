@@ -592,20 +592,24 @@ go run ./cmd/loadgen -scenario burst -duration 10s -publishers 2 -subscribers 20
 Saída esperada ao terminar:
 
 ```text
-wrote .\professor-burst.csv: offered=<n> sent=<n> received=<n> rate_limited=<n>
+wrote .\professor-burst.csv: topics=professor/rajada offered=<n> sent=<n> received=<n> rate_limited=<n> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
 ```
 
 Confira o resumo registrado:
 
 ```powershell
-Import-Csv .\professor-burst.csv | Format-List scenario,run_id,offered,sent,received,rate_limited,topic
+Import-Csv .\professor-burst.csv | Format-List scenario,run_id,offered,sent,received,rate_limited,latency_samples,latency_percentile_samples,latency_mean_ms,latency_p50_ms,latency_p95_ms,latency_p99_ms,subscriber_metrics_json,topic
 ```
 
 **O que testa:** submissão de uma rajada e observação de tentativas e entregas
 no cenário de carga; o `loadgen` cria o tópico e os assinantes do cenário. Os
-números dependem da máquina e não são fixos. A CLI não exporta o contador de
-drop-oldest do broker; para verificar deterministicamente que a fila limitada
-descarta a mensagem mais antiga e mantém as recentes, execute:
+números dependem da máquina e não são fixos. Latência é calculada entre o
+timestamp do payload, definido durante sua preparação antes de `Publish`, e a
+observação de `DELIVER` no mesmo processo; perdas não geram amostra, e o
+percentil informa a quantidade de amostras usadas. `subscriber_metrics_json`
+detalha cada assinante. A CLI não exporta o contador de drop-oldest do broker;
+para verificar deterministicamente que a fila limitada descarta a mensagem
+mais antiga e mantém as recentes, execute:
 
 ```powershell
 go test ./internal/broker -run TestInputDropOldestAndFairDispatch -v
@@ -741,7 +745,7 @@ go run ./cmd/loadgen -scenario fanout -duration 2s -publishers 1 -subscribers 2 
 Saída esperada no formato:
 
 ```text
-wrote .\multi-topic-check.csv: topics=load/multi-alpha,load/multi-beta offered=<n> sent=<n> received=<n> rate_limited=<n>
+wrote .\multi-topic-check.csv: topics=load/multi-alpha,load/multi-beta offered=<n> sent=<n> received=<n> rate_limited=<n> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
 ```
 
 Os valores de carga variam por execução.

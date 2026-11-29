@@ -55,6 +55,11 @@ cada entrega. `create`, `delete` e `unsubscribe` também percorrem a lista,
 sequencialmente e sem transação multi-tópico. `cmd/loadgen -topics` assina
 todos os tópicos para cada consumidor e publica neles em round-robin.
 `docs/GUIA_EXECUCAO_TESTES.md` contém o roteiro manual completo.
+O `loadgen` também exporta média e P50/P95/P99 das entregas observadas,
+agregadas e por assinante, em JSON/CSV. A medição é intra-processo, feita do
+timestamp do payload até a observação do `DELIVER`; ela não é RTT nem garantia
+de entrega. Definições, limite dos reservatórios e caveats estão em
+`docs/METRICAS.md`.
 
 ## Uso esperado
 
@@ -122,7 +127,7 @@ perdidas durante a troca.
 - Use IDs de clientes distintos em processos concorrentes. Mesmo ID com diferentes origens não oferece autenticação de produção.
 - Inscrição restaurada não reproduz mensagens perdidas durante o failover.
 - Um assinante lento pode perder mensagens antigas quando sua fila encher.
-- Para testar, use duas instâncias locais e `cmd/demo`; a integração `cmd/loadgen` mede fan-out, rajadas e fairness.
+- Para testar, use duas instâncias locais e `cmd/demo`; `cmd/loadgen` mede fan-out, rajadas, fairness e latência observada, com resultados agregados e por assinante em CSV/JSON.
 
 ## Estado de validação da biblioteca
 

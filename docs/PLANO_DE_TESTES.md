@@ -2,9 +2,10 @@
 
 **Princípio:** testar duas instâncias reais UDP, biblioteca e filas com comportamento reproduzível. Testes unitários validam invariantes; integração valida rede/concorrência. `go test -race` deve cobrir as rotas críticas quando o ambiente dispuser de CGO e compilador C.
 
-**Estado atual:** `go test ./...` foi aprovado. O detector de corridas está
-pendente por ausência de compilador C no ambiente atual; os roteiros manuais
-ainda precisam ser registrados em máquina limpa.
+**Estado atual:** `go test ./...` e `go vet ./...` passaram após instrumentar
+latência. `go test -race ./...` não pôde iniciar porque CGO está desabilitado e
+não há compilador C disponível no ambiente; os roteiros manuais ainda precisam
+ser registrados em máquina limpa.
 
 ## Ferramentas e execução
 
@@ -48,7 +49,8 @@ evidência após registrar os parâmetros e o ambiente da execução.
 - 1 publicador e 20, 50 ou 100 assinantes; payload pequeno (ex. lance JSON com 100–200 B totais).
 - Taxas ofertadas: 20, 100 e 200 mensagens/s (ajustar para não misturar limitação por publisher com capacidade de fan-out).
 - Separar cenários assinantes todos em B1, todos em B2 e divisão meio a meio.
-- Medir por assinante: mensagens recebidas, recebidas distintas, duplicatas, p50/p95/p99, descartes.
+- `cmd/loadgen` exporta contagem de DELIVER observados e média/P50/P95/P99 agregadas e por assinante. Os percentis usam nearest-rank e reservatório limitado; consultar os tamanhos de amostra nos resultados.
+- A contagem por assinante é de observações, não mensagens distintas; para medir duplicatas, comparar `message_id` em um consumidor instrumentado. A CLI não exporta contadores `queue_drop_oldest` do broker.
 
 ### W02 — Rajadas irregulares
 
@@ -69,7 +71,7 @@ evidência após registrar os parâmetros e o ambiente da execução.
 
 ## Ambiente e reprodutibilidade
 
-Registrar `run_id`, versão Go, SO, arquitetura, número de CPUs, `GOMAXPROCS`, tópico, portas, número de publishers/subscribers e duração. Use `-run-id` para repetir uma comparação com o mesmo identificador de experimento. O CSV exportado pelo `loadgen` já inclui esses metadados, exceto RAM e tamanho médio dos datagramas. **Não comparar timestamps de máquinas diferentes sem sincronização de relógios**; no localhost o medidor pode usar timestamps monotônicos relativos no mesmo processo para medição mais precisa.
+Registrar `run_id`, versão Go, SO, arquitetura, número de CPUs, `GOMAXPROCS`, tópico, portas, número de publishers/subscribers e duração. Use `-run-id` para repetir uma comparação com o mesmo identificador de experimento. O CSV exportado pelo `loadgen` inclui esses metadados, exceto RAM e tamanho médio dos datagramas, além das contagens e latências observadas. **Não comparar timestamps de máquinas diferentes sem sincronização de relógios**; o `loadgen` usa timestamps monotônicos relativos no mesmo processo.
 
 ## Critério de sucesso
 

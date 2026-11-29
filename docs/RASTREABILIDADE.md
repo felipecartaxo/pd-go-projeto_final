@@ -24,6 +24,7 @@ Documentos de origem:
 | Enunciado item 4: clientes/medições | RF15–RF16 | T027–T029 | W01–W04 |
 | Enunciado item 5.3: código e documentação | RF15–RF16, RNF06–RNF07 | T001–T002, T026–T030 | `docs/GUIA_EXECUCAO_TESTES.md` + quickstart |
 | CLI aceita vários tópicos por execução (extensão de demonstração/carga) | T031 | T031 | `internal/topiclist/topics_test.go`; testes multi-tópico em `cmd/demo`, `cmd/loadgen`, `internal/broker` e `pkg/pubsub`; `docs/GUIA_EXECUCAO_TESTES.md` |
+| RNF01: medir latência de entrega sem alegar deadline de tempo real | T033 | T033 | `cmd/loadgen/latency_test.go`, testes de exportação em `cmd/loadgen/main_test.go`; `docs/METRICAS.md` |
 
 ## Pontos além do texto literal (propostas, não fatos da fonte)
 

@@ -50,6 +50,7 @@
 - [x] **T030 — Documentação final da entrega.** Atualizar README, `docs/BIBLIOTECA.md`, quickstart, métricas e limitações para **código realmente testado**, não promessas. **Dep.:** T029. **Aceite:** colega em máquina limpa consegue instalar Go, rodar os brokers/demo/carga e importar biblioteca; explicar resultados e tradeoffs.
 - [x] **T031 — Suporte a múltiplos tópicos nas CLIs.** Adicionar `-topics` separado por vírgulas a `cmd/demo` e `cmd/loadgen`, mantendo `-topic` compatível; demo executa a operação solicitada em todos, assinando todos em uma execução, e loadgen assina todos e publica em round-robin. **Aceite:** testes de parsing, roteamento por tópico e exportação; `go test ./...` passa; docs e decisão D14 refletem o comportamento.
 - [x] **T032 — Isolar métricas de rate limit do ritmo de publicação.** Consumir eventos `RATE_LIMITED` sem que cada evento dispare outra publicação; a publicação do `loadgen` continua limitada ao tick do cenário. **Aceite:** teste unitário cobre evento sem tick, teste de rajada não entra em realimentação e `go test ./...` passa.
+- [x] **T033 — Medir latência observada no loadgen.** Incluir no payload gerado o identificador da execução e timestamp monotônico relativo; calcular média e P50/P95/P99 agregadas e por assinante, com reservatório finito para percentis; exportar em JSON/CSV e no resumo CLI sem alterar o wire protocol. **Aceite:** testes de cálculo, limites e exportação passam; `go test ./...` passa; semântica e limitações documentadas. `go vet ./...` e smoke test local de dois brokers também passaram; `-race` ficou indisponível por CGO/compiler ausente.
 
 ## Rastreabilidade resumida
 
@@ -66,6 +67,7 @@
 | RF15, RF16 | T026–T030 |
 | CLI multi-tópico (extensão de demonstração/carga) | T031 |
 | Cadência de publicação independente de notificações `RATE_LIMITED` | T032 — `cmd/loadgen/main_test.go`; execução do cenário burst |
+| Medição de latência média e P50/P95/P99 de entregas observadas | T033 — `cmd/loadgen/latency_test.go`, testes de exportação em `cmd/loadgen/main_test.go`; `docs/METRICAS.md` |
 
 ## Convenção de trabalho com Codex
 

@@ -135,6 +135,27 @@
   e smoke test local confirmou create, subscribe e publish em dois tópicos,
   além de carga round-robin em `cmd/loadgen`.
 
+## D15 — Definição de latência medida pelo loadgen
+
+- **Contexto:** RNF01 exige medir P50/P95/P99, mas o `loadgen` originalmente
+  exportava somente contagens e não definia uma medição observada.
+- **Escolha:** carimbar o payload do `loadgen` com `run_id` e tempo monotônico
+  relativo durante a preparação da publicação, antes da chamada `Publish`; no mesmo processo,
+  calcular o intervalo até a observação do `DELIVER`. Exportar média e
+  percentis agregados e por assinante. Média usa todas as amostras válidas;
+  percentis usam nearest-rank sobre reservatórios limitados a 1.000.000
+  amostras globais, com esse limite dividido pelos assinantes.
+- **Impacto:** não altera envelope nem wire protocol, mas aumenta o tamanho do
+  payload gerado. Mede latência ponta a ponta observada no processo de carga,
+  não RTT, confirmação de consumo nem processamento isolado do broker;
+  mensagens perdidas não geram amostra, e resultados de percentis acima do
+  limite são estimados sobre o reservatório.
+- **Verificação:** testes unitários de timestamps, média, percentis, limite do
+  reservatório e exportação JSON/CSV; `go test ./...`, `go vet ./...` e smoke
+  test com dois brokers passaram. `go test -race ./...` não pôde iniciar porque
+  CGO está desabilitado e não há compilador C disponível no ambiente.
+- **Situação:** implementado e validado em T033.
+
 ## Recomendação de revisão pela equipe
 
 Antes de Codex finalizar `T016–T019`, aprovar explicitamente **D02 e D03**. As demais decisões são esclarecimentos que podem ser implementados enquanto a equipe testa. Se professor solicitar uma garantia incompatível com UDP + dados descartáveis, registrar a alteração em uma nova versão da spec e da constituição antes de mexer no código.
