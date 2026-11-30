@@ -20,6 +20,8 @@ type loadgenPayload struct {
 type latencyMetrics struct {
 	Samples           uint64  `json:"samples"`
 	PercentileSamples int     `json:"percentile_samples"`
+	MinMS             float64 `json:"min_ms"`
+	MaxMS             float64 `json:"max_ms"`
 	MeanMS            float64 `json:"mean_ms"`
 	P50MS             float64 `json:"p50_ms"`
 	P95MS             float64 `json:"p95_ms"`
@@ -34,12 +36,13 @@ type subscriberLatencyResult struct {
 }
 
 type latencyCollector struct {
-	mu      sync.Mutex
-	limit   int
-	count   uint64
-	sumNS   float64
-	samples []int64
-	random  *rand.Rand
+	mu           sync.Mutex
+	limit        int
+	count        uint64
+	sumNS        float64
+	minNS, maxNS int64
+	samples      []int64
+	random       *rand.Rand
 }
 
 func newLatencyCollector(limit int, seed int64) *latencyCollector {
@@ -62,6 +65,12 @@ func (c *latencyCollector) Add(latency time.Duration) {
 
 	c.count++
 	value := latency.Nanoseconds()
+	if c.count == 1 || value < c.minNS {
+		c.minNS = value
+	}
+	if c.count == 1 || value > c.maxNS {
+		c.maxNS = value
+	}
 	c.sumNS += float64(value)
 	if len(c.samples) < c.limit {
 		c.samples = append(c.samples, value)
@@ -77,6 +86,7 @@ func (c *latencyCollector) Snapshot() latencyMetrics {
 	c.mu.Lock()
 	count := c.count
 	sumNS := c.sumNS
+	minNS, maxNS := c.minNS, c.maxNS
 	samples := append([]int64(nil), c.samples...)
 	c.mu.Unlock()
 
@@ -85,6 +95,8 @@ func (c *latencyCollector) Snapshot() latencyMetrics {
 		PercentileSamples: len(samples),
 	}
 	if count > 0 {
+		metrics.MinMS = float64(minNS) / float64(time.Millisecond)
+		metrics.MaxMS = float64(maxNS) / float64(time.Millisecond)
 		metrics.MeanMS = sumNS / float64(count) / float64(time.Millisecond)
 	}
 	if len(samples) == 0 {

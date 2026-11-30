@@ -71,6 +71,8 @@ type result struct {
 	LatencySamples           uint64                      `json:"latency_samples"`
 	LatencyPercentileSamples int                         `json:"latency_percentile_samples"`
 	LatencyUnmeasured        uint64                      `json:"latency_unmeasured"`
+	LatencyMinMS             float64                     `json:"latency_min_ms"`
+	LatencyMaxMS             float64                     `json:"latency_max_ms"`
 	LatencyMeanMS            float64                     `json:"latency_mean_ms"`
 	LatencyP50MS             float64                     `json:"latency_p50_ms"`
 	LatencyP95MS             float64                     `json:"latency_p95_ms"`
@@ -506,19 +508,8 @@ func main() {
 					return
 				}
 
-				currentRate := *rate
-
-				if aggressive {
-					phase := time.Since(started) % *burstPeriod
-
-					if phase < *burstDuration {
-						currentRate = *burstRate
-					}
-				}
-
-				timer := time.NewTimer(
-					time.Second / time.Duration(currentRate),
-				)
+				next := nextPublication(time.Since(started), *rate, *burstRate, *burstDuration, *burstPeriod, aggressive)
+				timer := time.NewTimer(time.Until(started.Add(next)))
 
 				select {
 				case <-loadCtx.Done():
@@ -665,6 +656,8 @@ func main() {
 	r.LatencySamples = summary.Samples
 	r.LatencyPercentileSamples = summary.PercentileSamples
 	r.LatencyUnmeasured = unmeasured
+	r.LatencyMinMS = summary.MinMS
+	r.LatencyMaxMS = summary.MaxMS
 	r.LatencyMeanMS = summary.MeanMS
 	r.LatencyP50MS = summary.P50MS
 	r.LatencyP95MS = summary.P95MS
@@ -730,7 +723,7 @@ func writeResult(path string, r result) error {
 		if marshalErr != nil {
 			return fmt.Errorf("marshal publisher metrics: %w", marshalErr)
 		}
-		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "topics", "offered", "sent", "received", "rate_limited", "load_duration_ms", "publish_offered_per_sec", "publish_sent_per_sec", "deliver_received_per_sec", "latency_samples", "latency_percentile_samples", "latency_unmeasured", "latency_mean_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms", "subscriber_metrics_json", "publisher_metrics_json", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note", "distinct", "duplicates", "expected_deliveries", "delivery_rate_pct", "loss_rate_pct", "delivery_throughput_msg_s", "rate", "burst_rate", "burst_duration_ms", "burst_period_ms", "warmup_ms", "drain_ms", "subscriber_broker", "publisher_broker", "broker_switches"}); e != nil {
+		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "topics", "offered", "sent", "received", "rate_limited", "load_duration_ms", "publish_offered_per_sec", "publish_sent_per_sec", "deliver_received_per_sec", "latency_samples", "latency_percentile_samples", "latency_unmeasured", "latency_mean_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms", "subscriber_metrics_json", "publisher_metrics_json", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note", "distinct", "duplicates", "expected_deliveries", "delivery_rate_pct", "loss_rate_pct", "delivery_throughput_msg_s", "rate", "burst_rate", "burst_duration_ms", "burst_period_ms", "warmup_ms", "drain_ms", "subscriber_broker", "publisher_broker", "broker_switches", "latency_min_ms", "latency_max_ms"}); e != nil {
 			return e
 		}
 		if e = w.Write([]string{
@@ -743,7 +736,7 @@ func writeResult(path string, r result) error {
 			fmt.Sprintf("%.3f", r.LatencyMeanMS), fmt.Sprintf("%.3f", r.LatencyP50MS),
 			fmt.Sprintf("%.3f", r.LatencyP95MS), fmt.Sprintf("%.3f", r.LatencyP99MS),
 			string(subscriberMetrics), string(publisherMetrics), r.GoVersion, r.GOOS, r.GOARCH, fmt.Sprint(r.CPUCount),
-			fmt.Sprint(r.GOMAXPROCS), r.Note, fmt.Sprint(r.Distinct), fmt.Sprint(r.Duplicates), fmt.Sprint(r.Expected), fmt.Sprint(r.DeliveryRate), fmt.Sprint(r.LossRate), fmt.Sprint(r.DeliveryThroughput), fmt.Sprint(r.Rate), fmt.Sprint(r.BurstRate), fmt.Sprint(r.BurstDurationMS), fmt.Sprint(r.BurstPeriodMS), fmt.Sprint(r.WarmupMS), fmt.Sprint(r.DrainMS), r.SubscriberBroker, fmt.Sprint(r.PublisherBroker), fmt.Sprint(r.BrokerSwitches),
+			fmt.Sprint(r.GOMAXPROCS), r.Note, fmt.Sprint(r.Distinct), fmt.Sprint(r.Duplicates), fmt.Sprint(r.Expected), fmt.Sprint(r.DeliveryRate), fmt.Sprint(r.LossRate), fmt.Sprint(r.DeliveryThroughput), fmt.Sprint(r.Rate), fmt.Sprint(r.BurstRate), fmt.Sprint(r.BurstDurationMS), fmt.Sprint(r.BurstPeriodMS), fmt.Sprint(r.WarmupMS), fmt.Sprint(r.DrainMS), r.SubscriberBroker, fmt.Sprint(r.PublisherBroker), fmt.Sprint(r.BrokerSwitches), fmt.Sprint(r.LatencyMinMS), fmt.Sprint(r.LatencyMaxMS),
 		}); e != nil {
 			return e
 		}
