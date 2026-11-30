@@ -1,0 +1,16 @@
+go version go1.27.0 windows/amd64
+8e4018f6b378e1e3ae8b54f5126f449d6118285a
+ M internal/broker/peer.go
+?? alteracoes-github.txt
+?? alteracoes-locais.txt
+?? campanha-piloto.zip
+?? codigo-etapa3.zip
+?? docs/etapa3/
+
+
+TotalPhysicalMemory       : 8472866816
+NumberOfLogicalProcessors : 4
+
+
+
+
