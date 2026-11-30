@@ -105,6 +105,8 @@ type result struct {
 
 	PublisherDetails  []publisherMetrics  `json:"publisher_details"`
 	SubscriberDetails []subscriberMetrics `json:"subscriber_details"`
+	Failover          []recoveryResult    `json:"failover,omitempty"`
+	FaultMarker       *time.Time          `json:"fault_marker,omitempty"`
 	Events            []brokerEvent       `json:"events"`
 }
 
@@ -142,6 +144,7 @@ func main() {
 	pubBroker := flag.Int("publisher-broker", 1, "preferred publisher broker")
 	warmup := flag.Duration("warmup", 2*time.Second, "stabilization interval")
 
+	faultFile := flag.String("fault-file", "", "file containing UTC fault timestamp (RFC3339Nano)")
 	flag.Parse()
 	topicProvided := false
 	flag.Visit(func(f *flag.Flag) {
@@ -319,6 +322,7 @@ func main() {
 	var unmeasured uint64
 
 	var events []brokerEvent
+	deliveries := make([][]deliveryObservation, *subscribers)
 	var mu sync.Mutex
 	var readers sync.WaitGroup
 	var writers sync.WaitGroup
@@ -380,13 +384,13 @@ func main() {
 				}
 
 				if ev.Type == pubsub.EventBrokerChanged ||
-					ev.Type == pubsub.EventUnavailable {
+					ev.Type == pubsub.EventUnavailable || ev.Type == pubsub.EventFailureDetected {
 
 					events = append(events, brokerEvent{
 						Client:    name,
 						Type:      string(ev.Type),
-						Broker:    c.ActiveBroker(),
-						ElapsedMS: time.Since(started).Milliseconds(),
+						Broker:    ev.Broker,
+						ElapsedMS: ev.ObservedAt.Sub(started).Milliseconds(),
 					})
 
 					fmt.Printf(
@@ -471,6 +475,9 @@ func main() {
 					}
 
 					lastDelivery = now
+					if *scenario == "failover" {
+						deliveries[index] = append(deliveries[index], deliveryObservation{now.Sub(started).Milliseconds(), payload.SentAtElapsedNS / int64(time.Millisecond)})
+					}
 
 					latency := now.Sub(started) - time.Duration(payload.SentAtElapsedNS)
 					if payload.SentAtElapsedNS >= 0 && latency >= 0 {
@@ -672,6 +679,19 @@ func main() {
 	r.PublisherDetails = pubStats
 	r.SubscriberDetails = subStats
 	r.Events = events
+	if *scenario == "failover" && *faultFile != "" {
+		marker, err := readFaultMarker(*faultFile, started, elapsed)
+		if err != nil {
+			log.Printf("failover measurement unavailable: %v", err)
+		} else {
+			r.FaultMarker = &marker
+			for i, sub := range subStats {
+				if sub.InitialBroker == 1 {
+					r.Failover = append(r.Failover, summarizeRecovery(fmt.Sprintf("sub-%d", i+1), marker.Sub(started).Milliseconds(), events, deliveries[i]))
+				}
+			}
+		}
+	}
 
 	if err := writeResult(*output, r); err != nil {
 		log.Fatal(err)

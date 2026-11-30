@@ -41,14 +41,17 @@ type Message struct {
 type EventType string
 
 const (
-	EventNoSubscribers EventType = "NoSubscribers"
-	EventRateLimited   EventType = "RateLimited"
-	EventBrokerChanged EventType = "BrokerChanged"
-	EventUnavailable   EventType = "Unavailable"
-	EventError         EventType = "Error"
+	EventNoSubscribers   EventType = "NoSubscribers"
+	EventRateLimited     EventType = "RateLimited"
+	EventFailureDetected EventType = "FailureDetected"
+	EventBrokerChanged   EventType = "BrokerChanged"
+	EventUnavailable     EventType = "Unavailable"
+	EventError           EventType = "Error"
 )
 
 type Event struct {
+	ObservedAt                        time.Time
+	Broker                            int
 	Type                              EventType
 	RequestID, MessageID, Topic, Code string
 	Err                               error
@@ -210,6 +213,8 @@ func (c *Client) dispatch(env protocol.Envelope) {
 	}
 }
 func (c *Client) emit(event Event) {
+	event.ObservedAt = time.Now()
+	event.Broker = c.ActiveBroker()
 	select {
 	case c.events <- event:
 	default:
@@ -340,6 +345,7 @@ func (c *Client) heartbeatLoop() {
 			err := c.control(ctx, protocol.TypeHeartbeat, "")
 			if err != nil {
 				cancel()
+				c.emit(Event{Type: EventFailureDetected, Err: err})
 				c.failover()
 				continue
 			}
