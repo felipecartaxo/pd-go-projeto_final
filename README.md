@@ -1,6 +1,6 @@
 # Middleware Pub/Sub para Interação ao Vivo — SDD (Etapa 2)
 
-> **Estado da implementação:** T001–T034 concluídas: brokers UDP, biblioteca, demonstração e gerador de carga com exportação CSV/JSON.
+> **Estado da implementação:** T001–T036 concluídas: brokers UDP, biblioteca, demonstração, gerador de carga e análise reproduzível de gráficos da Etapa 3.
 
 > **Validação atual:** `go test ./...` e `go vet ./...` aprovados. No Windows, use Go 1.26.2 ou mais recente: Go 1.26.0/1.26.1 têm uma falha upstream no recebimento UDP que pode causar crash sob carga (`golang/go#78041`). `go test -race ./...` depende de compilador C disponível ao CGO.
 > **Origem:** documento aprovado da Etapa 1 (10 páginas) e enunciado do projeto (5 páginas).
@@ -25,6 +25,9 @@
 | `docs/PLANO_DE_TESTES.md` | Casos de teste funcionais e de falha/sobrecarga |
 | `docs/GUIA_EXECUCAO_TESTES.md` | Roteiro manual PowerShell, comandos, evidências e resultados esperados |
 | `docs/METRICAS.md` | Instrumentação e análise dos resultados, já visando a Etapa 3 |
+| `benchmarks/GUIA_CAMPANHA.md` | Execução reproduzível dos cenários de desempenho W01–W04 |
+| `benchmarks/GUIA_GRAFICOS.md` | Indicadores, interpretação e geração dos gráficos da campanha |
+| `benchmarks/campanhas/scripts/analyze.py` | Normalização de CSV/JSON e geração offline de gráficos |
 | `docs/BIBLIOTECA.md` | Guia público da biblioteca Go implementada |
 | `docs/GUIA_CODEX.md` | Como conduzir o Codex por pequenas entregas orientadas às specs |
 | `docs/RASTREABILIDADE.md` | Requisitos do documento de origem → spec → teste |
@@ -38,7 +41,7 @@
 
 **Não é necessário instalar GitHub Spec Kit:** esta estrutura é **inspirada** nas convenções do Spec Kit, mas pode ser lida diretamente pelo Codex com `AGENTS.md`. Se a equipe decidir instalar a CLI oficial do Spec Kit, inicialize a integração separadamente e **não sobrescreva** estas especificações aprovadas.
 
-## Base implementada (T001–T034)
+## Base implementada (T001–T036)
 
 - Módulo: `github.com/felipecartaxo/pd-go-projeto_final`; versão declarada: Go 1.26.
 - `internal/protocol` codifica, decodifica e valida envelopes JSON v1 em um único datagrama de no máximo **1200 bytes**. `PUBLISH` e `DELIVER` são dados best effort; esta base não adiciona ACK ou retry para eles.
@@ -63,6 +66,11 @@ Execute os testes com `go test ./...`. Para a validação completa em Windows/Po
 O detector de corridas exige CGO com compilador C configurado. A ausência desse
 compilador no ambiente local não equivale a um resultado aprovado; consulte o
 checklist de requisitos antes de declarar a entrega concluída.
+
+Para gerar os gráficos de desempenho a partir de uma campanha existente,
+instale a dependência de análise e siga `benchmarks/GUIA_GRAFICOS.md`. O
+analisador aceita os resultados `result.csv` ou `result.json` e grava os PNGs
+no diretório `charts` da campanha, sem alterar a execução do middleware.
 
 ## Limites assumidos
 

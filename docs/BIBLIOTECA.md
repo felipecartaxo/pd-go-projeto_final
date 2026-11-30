@@ -66,6 +66,11 @@ periodicamente as taxas de processamento, tentativas de entrega e descartes;
 recebimento efetivo só é mensurável no lado do assinante, pois `DELIVER` não
 tem ACK.
 
+A geracao offline dos graficos de desempenho da Etapa 3 usa os arquivos
+exportados pelo `loadgen`; ela nao altera a API nem a semantica de `Publish`.
+Consulte `benchmarks/GUIA_GRAFICOS.md` para instalar a dependencia de plotagem,
+gerar os PNGs e interpretar os limites das metricas.
+
 ## Uso esperado
 
 ```go

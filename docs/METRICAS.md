@@ -112,3 +112,18 @@ Os números são **meramente ilustrativos**; nunca apresentá-los como medição
 - Latência one-way entre hosts requer relógios sincronizados; esta implementação mede dentro do mesmo processo e não deve ser interpretada como latência entre máquinas.
 - Relatar intervalos de aquecimento, número de rodadas, percentis por assinante, e perda de observações.
 - Métricas de `NO_SUBSCRIBERS` e `RATE_LIMITED` não equivalem a falha da rede; são resultados esperados de política.
+
+## Graficos da Etapa 3
+
+`benchmarks/campanhas/scripts/analyze.py` le `result.csv` ou `result.json` por
+execucao e usa logs dos brokers e detalhes JSON de failover da campanha. Os graficos principais comparam
+throughput recebido com carga/numero de assinantes, P50/P95/P99, fan-out,
+distribuicoes individuais, atividade de brokers por intervalo em W02 e
+estagios observados de recuperacao em W04.
+
+As linhas centrais resumem a mediana entre execucoes dos valores medidos em
+cada execucao; faixas mostram o minimo e maximo entre repeticoes. Assim, a
+mediana de P95 por execucao nao e um P95 recalculado sobre todas as mensagens.
+Dados ausentes geram aviso e nao sao tratados como zero. Consulte
+`benchmarks/GUIA_GRAFICOS.md` para nomes dos arquivos, unidades e limites de
+interpretacao.

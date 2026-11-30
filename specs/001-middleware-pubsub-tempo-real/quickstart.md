@@ -1,6 +1,6 @@
 # Quickstart — execução local e testes
 
-> **Estado da implementação:** T001–T034 fornecem brokers UDP, biblioteca, demo e `loadgen`. O `loadgen` exporta throughput de publicações/entregas e latência média/P50/P95/P99 em JSON/CSV; os brokers registram taxas de processamento, tentativas e descartes. Veja definições e limitações em `docs/METRICAS.md`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos.
+> **Estado da implementação:** T001–T036 fornecem brokers UDP, biblioteca, demo, `loadgen` e análise offline de gráficos. O `loadgen` exporta throughput de publicações/entregas e latência média/P50/P95/P99 em JSON/CSV; os brokers registram taxas de processamento, tentativas e descartes. Veja definições e limitações em `docs/METRICAS.md`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos.
 
 **ATENÇÃO:** use os comandos como estão documentados. Para o roteiro PowerShell completo, incluindo carga e failover manual, consulte `docs/GUIA_EXECUCAO_TESTES.md`. Não inferir entrega garantida de uma execução local bem-sucedida.
 
@@ -168,3 +168,15 @@ go run ./cmd/loadgen -scenario fairness -duration 30s -publishers 2 -subscribers
 ```
 
 Os argumentos efetivos, dados de hardware e resultados reais devem estar descritos no README final, com exemplos de CSV/JSON gerados pelo código, sem inventar métricas.
+
+Para gerar graficos a partir de uma campanha concluida:
+
+```powershell
+python -m pip install -r benchmarks/requirements.txt
+python benchmarks/campanhas/scripts/analyze.py benchmarks/campanhas/results/<yyyymmdd-hhmmss>
+```
+
+O analisador cria graficos de throughput observado, latencia, escala de
+fan-out, distribuicao por participante, rajadas e recuperacao de failover
+quando os dados correspondentes estiverem disponiveis. Veja
+`benchmarks/GUIA_GRAFICOS.md` para interpretacao e limitacoes.

@@ -863,3 +863,69 @@ perdidas.
   da linha não prova que havia assinantes.
 - Os identificadores e endereços neste documento são exemplos. Adapte tópico,
   IDs e portas quando houver colisão com outro teste.
+
+## Gerar e visualizar os gráficos de desempenho
+
+Este fluxo coleta uma campanha nova e gera os gráficos a partir dos resultados
+dela. Encerre os brokers iniciados manualmente nos Terminais 1 e 2 antes de
+começar: o executor abre seus próprios brokers e precisa das portas UDP 9001 e
+9002 livres.
+
+### Terminal 7 — Executar a campanha
+
+Na raiz do repositório, execute a campanha completa:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/campanhas/scripts/run_campaign.ps1
+```
+
+O executor roda W01–W04, salva os resultados em
+`benchmarks/campanhas/results/<yyyymmdd-hhmmss>/` e termina com uma saída
+semelhante a:
+
+```text
+Concluido W04-E3
+Campanha: <raiz-do-repositorio>\benchmarks\campanhas\results\<yyyymmdd-hhmmss>
+```
+
+Para validar o fluxo antes da campanha completa, acrescente `-Piloto`. O piloto
+é mais curto, mas não deve ser usado como medição final. Cada execução recebe
+um identificador de data e hora; a variação das medições depende do ambiente e
+não é garantido que todos os valores mudem entre campanhas.
+
+### Terminal 8 — Analisar e abrir os gráficos
+
+Instale a dependência de análise (basta fazer isso uma vez), localize o ID mais
+recente e gere os gráficos:
+
+```powershell
+python -m pip install -r benchmarks/requirements.txt
+$campaignId = Get-ChildItem .\benchmarks\campanhas\results -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+$campaignPath = Join-Path '.\benchmarks\campanhas\results' $campaignId
+python benchmarks/campanhas/scripts/analyze.py $campaignPath
+```
+
+Para a campanha completa, a saída deve informar `Execucoes analisadas: 93`,
+mostrar o diretório `...\charts` e listar os seis PNGs:
+
+```text
+throughput-vs-load.png
+latency-percentiles.png
+fanout-scaling.png
+participant-fairness.png
+burst-broker-timeseries.png
+failover-recovery.png
+```
+
+Liste os arquivos e abra a pasta no Explorador para visualizar as imagens:
+
+```powershell
+$chartsPath = Join-Path $campaignPath 'charts'
+Get-ChildItem $chartsPath -Filter '*.png' | Select-Object -ExpandProperty Name
+Invoke-Item $chartsPath
+```
+
+O Explorador deve abrir a pasta da campanha com os seis gráficos. Se a coleta
+for parcial ou faltar algum dado, o analisador avisa e pode omitir o gráfico
+correspondente. Reanalisar a mesma pasta usa os mesmos dados; para gráficos
+atualizados, gere uma campanha nova e analise o novo ID.
