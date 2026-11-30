@@ -40,6 +40,24 @@ func TestParseConfigUsesSelectedBrokerDefaultsAndExplicitFlags(t *testing.T) {
 	}
 }
 
+func TestThroughputIntervalLoggingIsOptIn(t *testing.T) {
+	config, err := ParseConfig(nil)
+	if err != nil {
+		t.Fatalf("ParseConfig(defaults) error = %v", err)
+	}
+	if config.LogThroughputInterval {
+		t.Fatal("interval throughput logging is enabled by default")
+	}
+
+	config, err = ParseConfig([]string{"-log-throughput-interval"})
+	if err != nil {
+		t.Fatalf("ParseConfig(interval logging) error = %v", err)
+	}
+	if !config.LogThroughputInterval {
+		t.Fatal("interval throughput logging flag was ignored")
+	}
+}
+
 func TestTwoBrokersStartOnDifferentUDPLocalhostPortsAndStopGracefully(t *testing.T) {
 	firstConfig := DefaultConfig(1)
 	firstConfig.ListenAddress = "127.0.0.1:0"

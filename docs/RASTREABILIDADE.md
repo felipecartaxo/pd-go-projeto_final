@@ -28,6 +28,7 @@ Documentos de origem:
 | RNF02: medir publicações processadas, entregas tentadas/recebidas e descartes por segundo | T034 | T034 | `cmd/broker/throughput_test.go`, `cmd/loadgen/throughput_test.go`; logs de `cmd/broker`; `docs/METRICAS.md` |
 | Guia manual para reproduzir latência, throughput e descartes sob rajada | RNF01–RNF02 | T035 | `docs/GUIA_EXECUCAO_TESTES.md` |
 | Enunciado Etapa 3: gerar gráficos medindo desempenho frente às restrições do cenário | RF16, RNF01–RNF04 | T036 | `benchmarks/campanhas/scripts/analyze.py`, `test_analyze.py`, campanha W01–W04 |
+| Reduzir ruído no terminal sem desativar métricas; habilitar logs intervalares somente quando necessários | RNF02 | T037 | `internal/broker/server_test.go`; `cmd/broker`; `benchmarks/campanhas/scripts/run_campaign.ps1`; `docs/GUIA_EXECUCAO_TESTES.md` |
 
 ## Pontos além do texto literal (propostas, não fatos da fonte)
 

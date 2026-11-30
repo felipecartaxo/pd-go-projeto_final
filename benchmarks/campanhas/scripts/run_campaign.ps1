@@ -18,7 +18,7 @@ $bin=Join-Path $base 'bin'; New-Item -ItemType Directory $bin | Out-Null
 @(& go version; & git rev-parse HEAD; & git status --short; Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory,NumberOfLogicalProcessors | Format-List | Out-String) | Set-Content "$base/environment.txt"
 function Start-Broker($id,$dir,$suffix){
  $port=9000+$id; $peer=9003-$id
- Start-Process -FilePath "$bin/broker.exe" -ArgumentList @("-id=$id","-listen=127.0.0.1:$port","-peer=127.0.0.1:$peer") -RedirectStandardOutput "$dir/B$id-$suffix.out.log" -RedirectStandardError "$dir/B$id-$suffix.err.log" -PassThru -NoNewWindow
+ Start-Process -FilePath "$bin/broker.exe" -ArgumentList @("-id=$id","-listen=127.0.0.1:$port","-peer=127.0.0.1:$peer","-log-throughput-interval") -RedirectStandardOutput "$dir/B$id-$suffix.out.log" -RedirectStandardError "$dir/B$id-$suffix.err.log" -PassThru -NoNewWindow
 }
 function Stop-Owned($p){if($null -ne $p){$p.Refresh();if(-not $p.HasExited){Stop-Process -Id $p.Id -Force; $p.WaitForExit()}}}
 function Run-Case($name,$scenario,$pub,$sub,$rate,$placement,$duration,$pubBroker=1){

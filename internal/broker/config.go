@@ -12,21 +12,22 @@ import (
 
 // Config contains the fixed-peer addresses and bounded process settings for one broker.
 type Config struct {
-	ID                   int
-	ListenAddress        string
-	PeerAddress          string
-	SessionTTL           time.Duration
-	HeartbeatInterval    time.Duration
-	HeartbeatTimeout     time.Duration
-	MaxDatagramBytes     int
-	RateLimitPerSecond   int
-	RateBurst            int
-	InputQueueCapacity   int
-	OutputQueueCapacity  int
-	ControlRetryInterval time.Duration
-	ControlMaxAttempts   int
-	ControlCacheTTL      time.Duration
-	ControlCacheCapacity int
+	ID                    int
+	ListenAddress         string
+	PeerAddress           string
+	SessionTTL            time.Duration
+	HeartbeatInterval     time.Duration
+	HeartbeatTimeout      time.Duration
+	MaxDatagramBytes      int
+	RateLimitPerSecond    int
+	RateBurst             int
+	InputQueueCapacity    int
+	OutputQueueCapacity   int
+	ControlRetryInterval  time.Duration
+	ControlMaxAttempts    int
+	ControlCacheTTL       time.Duration
+	ControlCacheCapacity  int
+	LogThroughputInterval bool
 
 	// now is injectable by package tests; production uses time.Now.
 	now func() time.Time
@@ -80,10 +81,12 @@ func ParseConfig(args []string) (Config, error) {
 	maxAttempts := fs.Int("control-max-attempts", 0, "total control send attempts")
 	cacheTTL := fs.Duration("control-cache-ttl", 0, "idempotent control-reply cache TTL")
 	cacheCapacity := fs.Int("control-cache-capacity", 0, "maximum cached idempotent control replies")
+	logThroughputInterval := fs.Bool("log-throughput-interval", false, "log broker throughput every second")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
 	config := DefaultConfig(*id)
+	config.LogThroughputInterval = *logThroughputInterval
 	visited := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
 	if visited["listen"] {

@@ -29,7 +29,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	metricsDone := make(chan struct{})
-	go reportThroughput(ctx, server, config.ID, metricsDone)
+	if config.LogThroughputInterval {
+		go reportThroughput(ctx, server, config.ID, metricsDone)
+	} else {
+		close(metricsDone)
+	}
 	serveErr := server.Serve(ctx)
 	stop()
 	<-metricsDone

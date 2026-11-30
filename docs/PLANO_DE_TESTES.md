@@ -4,7 +4,8 @@
 
 **Estado atual:** `go test ./...` e `go vet ./...` passaram após instrumentar
 throughput e latência. O smoke test com dois brokers confirmou taxas
-`loadgen` em JSON/CSV e taxas nos logs dos brokers. `go test -race ./...` não
+`loadgen` em JSON/CSV e taxas nos logs dos brokers iniciados com
+`-log-throughput-interval` (opção desligada por padrão). `go test -race ./...` não
 pôde compilar porque CGO requer `gcc`, ausente no ambiente; os roteiros manuais
 ainda precisam ser registrados em máquina limpa.
 
@@ -50,14 +51,14 @@ evidência após registrar os parâmetros e o ambiente da execução.
 - 1 publicador e 20, 50 ou 100 assinantes; payload pequeno (ex. lance JSON com 100–200 B totais).
 - Taxas ofertadas: 20, 100 e 200 mensagens/s (ajustar para não misturar limitação por publisher com capacidade de fan-out).
 - Separar cenários assinantes todos em B1, todos em B2 e divisão meio a meio.
-- `cmd/loadgen` exporta taxas offered/sent/DELIVER recebido agregadas, por assinante e por publicador; `cmd/broker` registra publicações recebidas/aceitas, tentativas de DELIVER e descartes por segundo. `deliver_attempted_per_sec` não é recebimento confirmado.
+- `cmd/loadgen` exporta taxas offered/sent/DELIVER recebido agregadas, por assinante e por publicador; `cmd/broker -log-throughput-interval` registra publicações recebidas/aceitas, tentativas de DELIVER e descartes por segundo. Sem a flag, os logs intervalares não são impressos. `deliver_attempted_per_sec` não é recebimento confirmado.
 - O `loadgen` também exporta média/P50/P95/P99 agregadas e por assinante. Os percentis usam nearest-rank e reservatório limitado; consultar os tamanhos de amostra nos resultados.
 - A contagem por assinante é de observações, não mensagens distintas; para medir duplicatas, comparar `message_id` em um consumidor instrumentado. A CLI não exporta contadores `queue_drop_oldest` do broker.
 
 ### W02 — Rajadas irregulares
 
 - 5 publicadores, dos quais 1 envia rajadas acima do rate limit e os demais com taxa estável baixa.
-- Comparar as taxas por publicador em `publisher_metrics_json`; conferir `rate_limited_per_sec`, `input_dropped_per_sec` e `output_dropped_per_sec` nos logs dos brokers e o efeito sobre latência/recebimento dos saudáveis.
+- Comparar as taxas por publicador em `publisher_metrics_json`; iniciar os brokers com `-log-throughput-interval` para conferir `rate_limited_per_sec`, `input_dropped_per_sec` e `output_dropped_per_sec`, além do efeito sobre latência/recebimento dos saudáveis.
 
 ### W03 — Fairness de concorrentes
 

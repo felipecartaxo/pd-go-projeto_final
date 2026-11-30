@@ -180,6 +180,21 @@
   `go test -race ./...` não pôde compilar: CGO requer `gcc`, ausente no
   ambiente.
 
+## D17 — Logs intervalares de throughput opcionais
+
+- **Contexto:** as linhas de métricas do broker a cada segundo dificultam a
+  leitura dos terminais durante testes manuais, embora os contadores sejam
+  úteis para análise de desempenho.
+- **Escolha:** manter a coleta de contadores e o resumo médio no encerramento;
+  desativar por padrão somente a impressão intervalar. A flag
+  `-log-throughput-interval` habilita essas linhas, e o executor de campanhas
+  a passa explicitamente para preservar os dados dos gráficos.
+- **Impacto:** não altera processamento, tráfego, protocolo ou valores de
+  métricas; muda apenas a saída periódica do processo.
+- **Origem da escolha:** solicitação do usuário para reduzir ruído nos
+  terminais de execução manual.
+- **Situação:** implementado e validado na tarefa T037; testes Go e sintaxe do executor de campanha passaram.
+
 ## Recomendação de revisão pela equipe
 
 Antes de Codex finalizar `T016–T019`, aprovar explicitamente **D02 e D03**. As demais decisões são esclarecimentos que podem ser implementados enquanto a equipe testa. Se professor solicitar uma garantia incompatível com UDP + dados descartáveis, registrar a alteração em uma nova versão da spec e da constituição antes de mexer no código.

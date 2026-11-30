@@ -3,8 +3,10 @@
 ## O que medir
 
 `broker.Server.Metrics()` fornece contadores de processamento/tentativa.
-`cmd/broker` os transforma em taxas por intervalo de aproximadamente um segundo
-e em uma média no encerramento do processo. `cmd/loadgen` exporta contagens,
+`cmd/broker` mantém esses contadores e, quando iniciado com
+`-log-throughput-interval`, os transforma em taxas por intervalo de
+aproximadamente um segundo. O resumo médio é registrado ao encerrar o processo
+mesmo com o log intervalar desligado (padrão). `cmd/loadgen` exporta contagens,
 throughput, latência e ambiente em CSV/JSON. Cada execução recebe um `run_id`
 automático quando não informado por `-run-id`.
 
@@ -57,8 +59,10 @@ somente que o envio UDP local teve sucesso.
 `publisher_metrics[].deliver_received_per_sec` agrega as entregas observadas
 por todos os assinantes que correspondem a cada publicador gerado.
 
-O `cmd/broker` registra taxas por janelas de aproximadamente um segundo e um
-resumo médio desde o início do processo. `publish_accepted_per_sec` mede
+O `cmd/broker -log-throughput-interval` registra taxas por janelas de
+aproximadamente um segundo; sem a flag, evita essas linhas durante a execução.
+Em ambos os modos, registra um resumo médio desde o início do processo ao
+encerrar. `publish_accepted_per_sec` mede
 enfileiramento para processamento, enquanto `deliver_attempted_per_sec` mede
 tentativas de envio; por UDP, o broker não sabe quantos DELIVER chegaram ao
 cliente. Use a observação do `loadgen` para `deliver_received_per_sec`.

@@ -60,6 +60,12 @@ INFO broker listening broker_id=2 listen=127.0.0.1:9002 peer=127.0.0.1:9001
 **O que testa:** inicialização do segundo broker e configuração do canal
 interbroker UDP. Deixe o processo executando.
 
+Por padrão, os brokers não imprimem taxas a cada segundo; os contadores
+continuam ativos e cada broker registra o resumo médio ao encerrar. A flag
+`-log-throughput-interval` habilita somente as linhas periódicas, sem alterar
+o processamento. Os testes de desempenho abaixo indicam quando reiniciar os
+brokers com essa flag.
+
 ## 2. Criar tópico pelo Broker 1
 
 ### Terminal 3 — Cliente administrativo
@@ -606,8 +612,10 @@ no cenário de carga; o `loadgen` cria o tópico e os assinantes do cenário. Os
 números dependem da máquina e não são fixos. As taxas têm como denominador
 `load_duration_ms`; o CSV inclui taxas globais e por assinante/publicador.
 Nos Terminais 1 e 2, observe as linhas `broker throughput interval` para
-publicações aceitas, tentativas de entrega e descartes por segundo. Ao encerrar
-os brokers com Ctrl+C, cada um também imprime o resumo médio do processo.
+publicações aceitas, tentativas de entrega e descartes por segundo, iniciando
+os brokers com `-log-throughput-interval`; sem a flag, o teste continua válido
+e não há linhas por segundo no terminal. Ao encerrar os brokers com Ctrl+C,
+cada um também imprime o resumo médio do processo.
 Latência é calculada entre o
 timestamp do payload, definido durante sua preparação antes de `Publish`, e a
 observação de `DELIVER` no mesmo processo; perdas não geram amostra, e o
@@ -825,6 +833,21 @@ estatísticas por assinante/publicador em JSON embutido. A definição da janela
 `load_duration_ms` está em `docs/METRICAS.md`.
 
 ### Caso 3 — Taxas do broker e descartes sob rajada
+
+Para habilitar as taxas intervalares somente neste caso, interrompa os brokers
+em execução com `Ctrl+C` e reinicie:
+
+**Terminal 1 — Broker 1 com log intervalar:**
+
+```powershell
+go run ./cmd/broker -id 1 -listen 127.0.0.1:9001 -peer 127.0.0.1:9002 -log-throughput-interval
+```
+
+**Terminal 2 — Broker 2 com log intervalar:**
+
+```powershell
+go run ./cmd/broker -id 2 -listen 127.0.0.1:9002 -peer 127.0.0.1:9001 -log-throughput-interval
+```
 
 **Terminal 7 — gerar rajada; deixe os Terminais 1 e 2 visíveis:**
 
