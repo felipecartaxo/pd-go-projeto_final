@@ -29,6 +29,8 @@ Documentos de origem:
 | Guia manual para reproduzir latência, throughput e descartes sob rajada | RNF01–RNF02 | T035 | `docs/GUIA_EXECUCAO_TESTES.md` |
 | Enunciado Etapa 3: gerar gráficos medindo desempenho frente às restrições do cenário | RF16, RNF01–RNF04 | T036 | `benchmarks/campanhas/scripts/analyze.py`, `test_analyze.py`, campanha W01–W04 |
 | Reduzir ruído no terminal sem desativar métricas; habilitar logs intervalares somente quando necessários | RNF02 | T037 | `internal/broker/server_test.go`; `cmd/broker`; `benchmarks/campanhas/scripts/run_campaign.ps1`; `docs/GUIA_EXECUCAO_TESTES.md` |
+| Exibir taxas individuais de entregas por assinante nos gráficos de fairness | RNF04, RF16 | T038 | `benchmarks/campanhas/scripts/analyze.py`, `test_analyze.py`; `charts/data/subscribers.csv` |
+| Orientar coleta e geração de gráficos em níveis simples, intermediário e completo | RF16, RNF01–RNF04 | T039 | `docs/GUIA_EXECUCAO_TESTES.md`; `benchmarks/campanhas/scripts/run_campaign.ps1`; `benchmarks/campanhas/scripts/analyze.py` |
 
 ## Pontos além do texto literal (propostas, não fatos da fonte)
 

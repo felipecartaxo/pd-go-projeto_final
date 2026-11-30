@@ -1,0 +1,21 @@
+Warmup: 2s
+START run=W01-S20-R20-Bmixed-E1 scenario=fanout duration=15s
+
+RESULTADO: W01-S20-R20-Bmixed-E1
+Offered: 300
+Sent: 300
+Expected deliveries: 6000
+Received: 6000
+Distinct: 6000
+Duplicates: 0
+Rate limited: 0
+Delivery rate: 100.00%
+Observed loss: 0.00%
+Delivery throughput: 399.99 msg/s
+Latency samples: 6000
+Latency avg: 0.270 ms
+Latency P50: 0.061 ms
+Latency P95: 0.774 ms
+Latency P99: 1.095 ms
+Broker switches: 0
+Output: result.csv

@@ -131,7 +131,7 @@ def read_run_files(base):
             data, "publisher_details", "publisher_metrics", "publisher_metrics_json"
         )
         data["_subscribers"] = read_metric_list(
-            data, "subscriber_details", "subscriber_metrics", "subscriber_metrics_json"
+            data, "subscriber_metrics", "subscriber_metrics_json", "subscriber_details"
         )
         data["_recovery"] = read_metric_list(data, "failover", "recovery")
         runs.append(data)
@@ -234,17 +234,24 @@ def flatten_publishers(runs, roles):
 def flatten_subscribers(runs):
     rows = []
     for run in runs:
+        duration_ms = number(run.get("load_duration_ms"))
+        if duration_ms is None or duration_ms <= 0:
+            duration_ms = number(run.get("duration_ms"))
         for index, metric in enumerate(run["_subscribers"], start=1):
             client_id = str(metric.get("client_id") or metric.get("subscriber_id") or f"subscriber-{index}")
             latency = metric.get("latency") or {}
+            received = number(metric.get("received"))
+            delivery_rate = number(metric.get("deliver_received_per_sec"))
+            if delivery_rate is None and received is not None and duration_ms is not None and duration_ms > 0:
+                delivery_rate = received * 1000 / duration_ms
             rows.append(
                 {
                     "run_id": run["run_id"],
                     "scenario": run["scenario"],
                     "subscriber_id": str(metric.get("subscriber_id") or index),
                     "client_id": client_id,
-                    "received": number(metric.get("received")),
-                    "deliver_received_per_sec": number(metric.get("deliver_received_per_sec")),
+                    "received": received,
+                    "deliver_received_per_sec": delivery_rate,
                     "latency_samples": number(latency.get("samples")),
                     "latency_percentile_samples": number(latency.get("percentile_samples")),
                     "latency_mean_ms": number(latency.get("mean_ms")),

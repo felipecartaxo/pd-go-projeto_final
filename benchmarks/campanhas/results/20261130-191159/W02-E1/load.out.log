@@ -1,0 +1,21 @@
+Warmup: 2s
+START run=W02-E1 scenario=burst duration=1m0s
+
+RESULTADO: W02-E1
+Offered: 26340
+Sent: 26340
+Expected deliveries: 526800
+Received: 359580
+Distinct: 359580
+Duplicates: 0
+Rate limited: 8361
+Delivery rate: 68.26%
+Observed loss: 31.74%
+Delivery throughput: 5992.95 msg/s
+Latency samples: 359580
+Latency avg: 0.394 ms
+Latency P50: 0.511 ms
+Latency P95: 1.068 ms
+Latency P99: 1.610 ms
+Broker switches: 0
+Output: result.csv

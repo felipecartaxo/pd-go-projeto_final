@@ -315,6 +315,83 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("Metricas completas de W04 ausentes", result.stderr)
         self.assertFalse((self.campaign / "charts" / "failover-recovery.png").exists())
 
+    def test_subscriber_chart_uses_individual_throughput_metrics(self):
+        run_id = "W02-E1"
+        self.write_run(run_id, "burst", 50, 2, "mixed", 100, 5, 9)
+        sidecar = self.campaign / run_id / "result.json"
+        sidecar.write_text(
+            json.dumps(
+                {
+                    "subscriber_details": [
+                        {"subscriber_id": 1, "received": 125},
+                        {"subscriber_id": 2, "received": 150},
+                    ],
+                    "subscriber_metrics": [
+                        {
+                            "client_id": "loadgen-sub-1",
+                            "received": 125,
+                            "deliver_received_per_sec": 12.5,
+                        },
+                        {
+                            "client_id": "loadgen-sub-2",
+                            "received": 150,
+                            "deliver_received_per_sec": 15,
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        legacy = self.campaign / "W02-legacy-E1"
+        legacy.mkdir()
+        (legacy / "result.json").write_text(
+            json.dumps(
+                {
+                    "run_id": "W02-legacy-E1",
+                    "scenario": "burst",
+                    "load_duration_ms": 10000,
+                    "duration_ms": 10000,
+                    "subscriber_details": [
+                        {"subscriber_id": 1, "received": 50},
+                        {"subscriber_id": 2, "received": 100},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.campaign)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        data_path = self.campaign / "charts" / "data" / "subscribers.csv"
+        with data_path.open(encoding="utf-8-sig", newline="") as stream:
+            subscribers = list(csv.DictReader(stream))
+        self.assertEqual(
+            [
+                float(row["deliver_received_per_sec"])
+                for row in subscribers
+                if row["run_id"] == run_id
+            ],
+            [12.5, 15],
+        )
+        self.assertEqual(
+            [
+                float(row["deliver_received_per_sec"])
+                for row in subscribers
+                if row["run_id"] == "W02-legacy-E1"
+            ],
+            [5, 10],
+        )
+        self.assertGreater(
+            (self.campaign / "charts" / "participant-fairness.png").stat().st_size,
+            0,
+        )
+
     def test_empty_campaign_fails_with_actionable_message(self):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), str(self.campaign)],

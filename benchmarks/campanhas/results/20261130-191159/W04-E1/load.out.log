@@ -1,0 +1,61 @@
+Warmup: 2s
+START run=W04-E1 scenario=failover duration=1m0s
+EVENT sub-1 FailureDetected broker=1 elapsed=21388ms
+EVENT sub-2 FailureDetected broker=1 elapsed=21389ms
+EVENT sub-1 BrokerChanged broker=2 elapsed=21390ms
+EVENT sub-3 FailureDetected broker=2 elapsed=21390ms
+EVENT sub-4 FailureDetected broker=2 elapsed=21392ms
+EVENT sub-2 BrokerChanged broker=2 elapsed=21392ms
+EVENT sub-5 FailureDetected broker=2 elapsed=21393ms
+EVENT sub-3 BrokerChanged broker=2 elapsed=21394ms
+EVENT sub-6 FailureDetected broker=2 elapsed=21395ms
+EVENT sub-7 FailureDetected broker=2 elapsed=21395ms
+EVENT sub-9 FailureDetected broker=2 elapsed=21397ms
+EVENT sub-8 FailureDetected broker=2 elapsed=21397ms
+EVENT sub-4 BrokerChanged broker=2 elapsed=21397ms
+EVENT sub-10 FailureDetected broker=2 elapsed=21397ms
+EVENT sub-11 FailureDetected broker=2 elapsed=21397ms
+EVENT sub-12 FailureDetected broker=2 elapsed=21398ms
+EVENT sub-13 FailureDetected broker=2 elapsed=21398ms
+EVENT sub-14 FailureDetected broker=2 elapsed=21398ms
+EVENT sub-5 BrokerChanged broker=2 elapsed=21398ms
+EVENT sub-15 FailureDetected broker=2 elapsed=21398ms
+EVENT sub-16 FailureDetected broker=2 elapsed=21398ms
+EVENT sub-18 FailureDetected broker=2 elapsed=21398ms
+EVENT sub-17 FailureDetected broker=2 elapsed=21398ms
+EVENT sub-19 FailureDetected broker=2 elapsed=21399ms
+EVENT sub-6 BrokerChanged broker=2 elapsed=21399ms
+EVENT sub-7 BrokerChanged broker=2 elapsed=21399ms
+EVENT sub-20 FailureDetected broker=2 elapsed=21399ms
+EVENT sub-8 BrokerChanged broker=2 elapsed=21399ms
+EVENT sub-9 BrokerChanged broker=2 elapsed=21399ms
+EVENT sub-10 BrokerChanged broker=2 elapsed=21399ms
+EVENT sub-11 BrokerChanged broker=2 elapsed=21400ms
+EVENT sub-12 BrokerChanged broker=2 elapsed=21400ms
+EVENT sub-13 BrokerChanged broker=2 elapsed=21400ms
+EVENT sub-14 BrokerChanged broker=2 elapsed=21400ms
+EVENT sub-15 BrokerChanged broker=2 elapsed=21400ms
+EVENT sub-16 BrokerChanged broker=2 elapsed=21401ms
+EVENT sub-18 BrokerChanged broker=2 elapsed=21401ms
+EVENT sub-17 BrokerChanged broker=2 elapsed=21401ms
+EVENT sub-19 BrokerChanged broker=2 elapsed=21401ms
+EVENT sub-20 BrokerChanged broker=2 elapsed=21401ms
+
+RESULTADO: W04-E1
+Offered: 3000
+Sent: 3000
+Expected deliveries: 60000
+Received: 58438
+Distinct: 58438
+Duplicates: 0
+Rate limited: 0
+Delivery rate: 97.40%
+Observed loss: 2.60%
+Delivery throughput: 973.96 msg/s
+Latency samples: 58438
+Latency avg: 0.124 ms
+Latency P50: 0.000 ms
+Latency P95: 0.581 ms
+Latency P99: 0.819 ms
+Broker switches: 20
+Output: result.csv

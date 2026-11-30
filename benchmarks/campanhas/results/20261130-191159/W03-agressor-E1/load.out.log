@@ -1,0 +1,21 @@
+Warmup: 2s
+START run=W03-agressor-E1 scenario=fairness duration=1m0s
+
+RESULTADO: W03-agressor-E1
+Offered: 17384
+Sent: 17384
+Expected deliveries: 347680
+Received: 179600
+Distinct: 179600
+Duplicates: 0
+Rate limited: 8404
+Delivery rate: 51.66%
+Observed loss: 48.34%
+Delivery throughput: 2993.33 msg/s
+Latency samples: 179600
+Latency avg: 0.140 ms
+Latency P50: 0.017 ms
+Latency P95: 0.648 ms
+Latency P99: 0.903 ms
+Broker switches: 0
+Output: result.csv

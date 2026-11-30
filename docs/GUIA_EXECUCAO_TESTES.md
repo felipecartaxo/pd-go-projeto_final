@@ -598,10 +598,39 @@ go run ./cmd/loadgen -scenario burst -duration 10s -publishers 2 -subscribers 20
 Saída esperada ao terminar:
 
 ```text
-wrote .\professor-burst.csv: topics=professor/rajada offered=<n> sent=<n> received=<n> rate_limited=<n> load_duration_ms=<ms> publish_offered_per_sec=<n/s> publish_sent_per_sec=<n/s> deliver_received_per_sec=<n/s> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
+Warmup: 2s
+START run=professor-burst-001 scenario=burst duration=10s
+
+RESULTADO: professor-burst-001
+Offered: <n>
+Sent: <n>
+Expected deliveries: <n>
+Received: <n>
+Distinct: <n>
+Duplicates: <n>
+Rate limited: <n>
+Delivery rate: <n>%
+Observed loss: <n>%
+Delivery throughput: <n> msg/s
+Latency samples: <n>
+Latency avg: <n> ms
+Latency P50: <n> ms
+Latency P95: <n> ms
+Latency P99: <n> ms
+Broker switches: <n>
+Output: .\professor-burst.csv
 ```
 
-Confira o resumo registrado:
+Se, em vez desse resumo, aparecer um dump de goroutines/registradores
+terminando em `exit status 2`, a execução falhou e o resultado não é válido.
+Confira `go version`: no Windows, a carga UDP deste caso requer Go 1.26.2 ou
+mais recente. Go 1.26.0/1.26.1 têm uma falha conhecida do runtime durante
+recebimento UDP (D13); `-gomaxprocs 1` não a corrige. O trecho final do dump
+sozinho não identifica a causa exata; se o problema persistir em Go 1.26.2+,
+registre também as primeiras linhas do erro, onde aparece a mensagem fatal.
+
+Os valores dependem da execução. O `loadgen` também grava o JSON detalhado
+`.\professor-burst.json` junto com o CSV. Confira os dados registrados:
 
 ```powershell
 Import-Csv .\professor-burst.csv | Format-List scenario,run_id,offered,sent,received,rate_limited,load_duration_ms,publish_offered_per_sec,publish_sent_per_sec,deliver_received_per_sec,latency_samples,latency_percentile_samples,latency_mean_ms,latency_p50_ms,latency_p95_ms,latency_p99_ms,subscriber_metrics_json,publisher_metrics_json,topic
@@ -755,10 +784,12 @@ demo/multi-beta <message_id> {"probe":"multi-topic"}
 go run ./cmd/loadgen -scenario fanout -duration 2s -publishers 1 -subscribers 2 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topics 'load/multi-alpha,load/multi-beta' -run-id multi-topic-check -gomaxprocs 1 -output .\multi-topic-check.csv
 ```
 
-Saída esperada no formato:
+Ao terminar, a saída inclui o resumo do loadgen, por exemplo:
 
 ```text
-wrote .\multi-topic-check.csv: topics=load/multi-alpha,load/multi-beta offered=<n> sent=<n> received=<n> rate_limited=<n> load_duration_ms=<ms> publish_offered_per_sec=<n/s> publish_sent_per_sec=<n/s> deliver_received_per_sec=<n/s> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
+RESULTADO: multi-topic
+...
+Output: .\multi-topic-check.csv
 ```
 
 Os valores de carga variam por execução.
@@ -787,11 +818,12 @@ $output = ".\metricas-json-$run.json"
 go run ./cmd/loadgen -scenario fanout -duration 6s -publishers 2 -subscribers 4 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topic $topic -run-id "metricas-json-$run" -gomaxprocs 1 -output $output
 ```
 
-Saída esperada: uma linha `wrote` com contagens, taxas e latências numéricas,
-por exemplo:
+Saída final esperada, além das linhas de resumo com valores variáveis:
 
 ```text
-wrote .\metricas-json-<timestamp>.json: topics=professor/metricas-json-<timestamp> offered=<n> sent=<n> received=<n> rate_limited=<n> load_duration_ms=<ms> publish_offered_per_sec=<n/s> publish_sent_per_sec=<n/s> deliver_received_per_sec=<n/s> latency_mean_ms=<ms> latency_p50_ms=<ms> latency_p95_ms=<ms> latency_p99_ms=<ms> latency_samples=<n> percentile_samples=<n> latency_unmeasured=<n>
+RESULTADO: metricas-json-<timestamp>
+...
+Output: .\metricas-json-<timestamp>.json
 ```
 
 Carregue o JSON e confira o resultado agregado e as taxas por cliente:
@@ -857,16 +889,29 @@ $topicBurst = "professor/metricas-burst-$runBurst"
 go run ./cmd/loadgen -scenario burst -duration 10s -publishers 2 -subscribers 20 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topic $topicBurst -run-id "metricas-burst-$runBurst" -gomaxprocs 1 -output ".\metricas-burst-$runBurst.csv"
 ```
 
-Saída esperada nos Terminais 1 e 2 durante a carga:
+O formato do logger padrão do Go é semelhante a este (a data, os valores e
+quais métricas são diferentes de zero variam):
 
 ```text
-time=<...> level=INFO msg="broker throughput interval" broker_id=<1|2> window_ms=<ms> publish_received_per_sec=<n/s> publish_accepted_per_sec=<n/s> deliver_attempted_per_sec=<n/s> rate_limited_per_sec=<n/s> no_subscribers_per_sec=<n/s> input_dropped_per_sec=<n/s> output_dropped_per_sec=<n/s> dropped_events_per_sec=<n/s> delivery_write_failures_per_sec=<n/s>
+2026/11/30 18:40:19 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=120 publish_accepted_per_sec=120 deliver_attempted_per_sec=1200 rate_limited_per_sec=800 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=800 delivery_write_failures_per_sec=0
 ```
 
-Na rajada, `rate_limited_per_sec` deve ficar positivo em pelo menos um
-intervalo; taxas de `no_subscribers` e descartes de fila podem permanecer
-zero, pois dependem do estado e da carga observados. Ao encerrar cada broker
-com `Ctrl+C`, a saída também mostra o resumo médio do processo.
+Inicie o comando no Terminal 7 e observe a linha `START run=... scenario=burst`
+que marca o início da janela de carga de 10 segundos. Procure nos Terminais 1
+e 2 as linhas de intervalo emitidas nesse período; as linhas emitidas antes do
+`START` ou após o `RESULTADO` podem mostrar zeros porque não houve PUBLISH
+naquela janela de um segundo. Como os publishers preferem o Broker 1, ao
+menos uma linha do Broker 1 durante a janela ativa deve mostrar
+`publish_received_per_sec` e `publish_accepted_per_sec` maiores que zero se a
+carga foi enviada. O Broker 2 pode mostrar tentativas de entrega quando há
+assinantes locais interessados. Não espere que todas as métricas, ou todos os
+intervalos, sejam positivos: elas dependem do tráfego daquela janela.
+
+Se todas as linhas do Broker 1 continuarem zeradas **durante** os 10 segundos
+após `START`, confira se o loadgen terminou com sucesso e se o CSV contém
+`sent` maior que zero. Se `sent` for zero ou o processo terminar com erro, não
+trate as linhas do broker como evidência de rajada bem-sucedida. Ao encerrar
+cada broker com `Ctrl+C`, a saída também mostra o resumo médio do processo.
 
 **O que testa:** taxas calculadas a partir dos contadores locais de cada
 broker. `deliver_attempted_per_sec` é tentativa de envio, não confirmação de
@@ -889,47 +934,87 @@ perdidas.
 
 ## Gerar e visualizar os gráficos de desempenho
 
-Este fluxo coleta uma campanha nova e gera os gráficos a partir dos resultados
-dela. Encerre os brokers iniciados manualmente nos Terminais 1 e 2 antes de
-começar: o executor abre seus próprios brokers e precisa das portas UDP 9001 e
-9002 livres.
+Este fluxo tem três níveis: uma execução curta de rajada, um piloto com dados
+de todos os grupos de gráficos e a campanha completa para avaliação. O
+`run_campaign.ps1` coleta dados; a análise dos CSV/JSON é um passo separado que
+gera os PNGs. Antes de começar, encerre os brokers iniciados manualmente nos
+Terminais 1 e 2: o executor inicia seus próprios brokers e precisa das portas
+UDP 9001 e 9002 livres. Execute os comandos a partir da raiz do repositório.
 
-### Terminal 7 — Executar a campanha
+### Terminal 7 — Escolher e executar uma coleta
 
-Na raiz do repositório, execute a campanha completa:
+**Caso simples — somente W02:** executa uma rajada de 60 segundos, uma vez.
+É útil para conferir o fluxo e gera dados para dois gráficos: fairness dos
+participantes e série temporal dos brokers.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/campanhas/scripts/run_campaign.ps1 -Workload W02 -Repeticoes 1
+```
+
+Saída final esperada:
+
+```text
+Concluido W02-E1
+Campanha: <raiz-do-repositorio>\benchmarks\campanhas\results\<yyyymmdd-hhmmss>
+```
+
+**Caso intermediário — piloto:** executa cinco casos (um W01, um W02, dois
+W03 e um W04), com cerca de 4–5 minutos de carga, além da preparação. Produz
+amostras para os seis tipos de gráfico, mas com poucas repetições; use-o para
+verificar o fluxo e não como resultado experimental definitivo.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/campanhas/scripts/run_campaign.ps1 -Piloto
+```
+
+Saída final esperada:
+
+```text
+Concluido W04-E1
+Campanha: <raiz-do-repositorio>\benchmarks\campanhas\results\<yyyymmdd-hhmmss>
+```
+
+**Caso completo — avaliação:** executa W01–W04 com três repetições, total de
+93 casos. A duração configurada de carga soma cerca de 32 minutos; incluindo
+inicialização e preparação, reserve aproximadamente 38 minutos ou mais.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/campanhas/scripts/run_campaign.ps1
 ```
 
-O executor roda W01–W04, salva os resultados em
-`benchmarks/campanhas/results/<yyyymmdd-hhmmss>/` e termina com uma saída
-semelhante a:
+Saída final esperada:
 
 ```text
 Concluido W04-E3
 Campanha: <raiz-do-repositorio>\benchmarks\campanhas\results\<yyyymmdd-hhmmss>
 ```
 
-Para validar o fluxo antes da campanha completa, acrescente `-Piloto`. O piloto
-é mais curto, mas não deve ser usado como medição final. Cada execução recebe
-um identificador de data e hora; a variação das medições depende do ambiente e
-não é garantido que todos os valores mudem entre campanhas.
+Cada coleta recebe um identificador de data e hora em
+`benchmarks/campanhas/results/`. Guarde o caminho exibido na linha `Campanha:`;
+ele identifica precisamente os resultados que serão analisados.
 
 ### Terminal 8 — Analisar e abrir os gráficos
 
-Instale a dependência de análise (basta fazer isso uma vez), localize o ID mais
-recente e gere os gráficos:
+Instale a dependência uma vez. Defina `$campaignId` com o identificador da
+campanha exibido no Terminal 7 (não reutilize o ID de uma coleta anterior):
 
 ```powershell
 python -m pip install -r benchmarks/requirements.txt
-$campaignId = Get-ChildItem .\benchmarks\campanhas\results -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+$campaignId = '<yyyymmdd-hhmmss>'
 $campaignPath = Join-Path '.\benchmarks\campanhas\results' $campaignId
 python benchmarks/campanhas/scripts/analyze.py $campaignPath
 ```
 
-Para a campanha completa, a saída deve informar `Execucoes analisadas: 93`,
-mostrar o diretório `...\charts` e listar os seis PNGs:
+Para W02 simples, a saída deve indicar uma execução e gerar:
+
+```text
+Execucoes analisadas: 1
+  participant-fairness.png
+  burst-broker-timeseries.png
+```
+
+O piloto deve indicar cinco execuções e gerar os gráficos disponíveis para
+W01–W04. A campanha completa deve indicar 93 execuções e listar os seis PNGs:
 
 ```text
 throughput-vs-load.png
@@ -940,7 +1025,7 @@ burst-broker-timeseries.png
 failover-recovery.png
 ```
 
-Liste os arquivos e abra a pasta no Explorador para visualizar as imagens:
+Liste os arquivos e abra a pasta no Explorador:
 
 ```powershell
 $chartsPath = Join-Path $campaignPath 'charts'
@@ -948,7 +1033,7 @@ Get-ChildItem $chartsPath -Filter '*.png' | Select-Object -ExpandProperty Name
 Invoke-Item $chartsPath
 ```
 
-O Explorador deve abrir a pasta da campanha com os seis gráficos. Se a coleta
-for parcial ou faltar algum dado, o analisador avisa e pode omitir o gráfico
-correspondente. Reanalisar a mesma pasta usa os mesmos dados; para gráficos
-atualizados, gere uma campanha nova e analise o novo ID.
+Se a coleta for parcial ou algum dado necessário estiver ausente, o analisador
+avisa e pode omitir o gráfico correspondente. Reanalisar a mesma pasta usa as
+mesmas amostras; para resultados novos, execute uma nova coleta e analise o ID
+que ela imprimir.

@@ -1,0 +1,34 @@
+go version go1.27.4 windows/amd64
+b580519089264b8956b33e34fa04affee4e55222
+ M benchmarks/campanhas/scripts/analyze.py
+ M benchmarks/campanhas/scripts/test_analyze.py
+ M docs/GUIA_EXECUCAO_TESTES.md
+ M docs/RASTREABILIDADE.md
+ M multi-topic-check.csv
+ M payload.json
+ M professor-burst.csv
+ M specs/001-middleware-pubsub-tempo-real/tasks.md
+?? benchmarks/campanhas/results/20261130-191159/
+?? benchmarks/campanhas/scripts/__pycache__/
+?? metricas-burst-20261130-183603.csv
+?? metricas-burst-20261130-183603.json
+?? metricas-burst-20261130-183636.csv
+?? metricas-burst-20261130-183636.json
+?? metricas-burst-20261130-183752.csv
+?? metricas-burst-20261130-183752.json
+?? metricas-burst-20261130-184356.csv
+?? metricas-burst-20261130-184356.json
+?? metricas-csv-20261130-183342.csv
+?? metricas-csv-20261130-183342.json
+?? metricas-json-20261130-182550.json
+?? metricas-json-20261130-183309.json
+?? multi-topic-check.json
+?? professor-burst.json
+
+
+TotalPhysicalMemory       : 16544047104
+NumberOfLogicalProcessors : 12
+
+
+
+
