@@ -132,7 +132,7 @@ perdidas durante a troca.
 - Use IDs de clientes distintos em processos concorrentes. Mesmo ID com diferentes origens não oferece autenticação de produção.
 - Inscrição restaurada não reproduz mensagens perdidas durante o failover.
 - Um assinante lento pode perder mensagens antigas quando sua fila encher.
-- Para testar, use duas instâncias locais e `cmd/demo`; `cmd/loadgen` mede fan-out, rajadas, fairness, throughput e latência observada, com resultados agregados e por assinante/publicador em CSV/JSON.
+- Para testar, use duas instâncias locais e `cmd/demo`; `cmd/loadgen` mede fan-out, rajadas contínuas/intermitentes, fairness, throughput e latência observada, com resultados agregados e por assinante/publicador em CSV/JSON. O cenário `intermittent-burst` exporta `intermittent_burst_metrics` por fase (`burst`/`quiet`) e publicador.
 
 ## Estado de validação da biblioteca
 

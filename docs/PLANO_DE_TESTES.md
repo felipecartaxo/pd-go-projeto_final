@@ -56,8 +56,9 @@ evidência após registrar os parâmetros e o ambiente da execução.
 
 ### W02 — Rajadas irregulares
 
-- 5 publicadores, dos quais 1 envia rajadas acima do rate limit e os demais com taxa estável baixa.
-- Comparar as taxas por publicador em `publisher_metrics_json`; conferir `rate_limited_per_sec`, `input_dropped_per_sec` e `output_dropped_per_sec` nos logs dos brokers e o efeito sobre latência/recebimento dos saudáveis.
+- 5 publicadores; no cenário `intermittent-burst`, o primeiro envia a cada 1 ms por 1 s e pausa por 1 s, enquanto os outros quatro publicam a cada 20 ms continuamente.
+- Comparar `intermittent_burst_metrics` entre as fases `burst` e `quiet`, por publicador: taxas, DELIVER observados e latência média/P95/P99. Conferir `rate_limited_per_sec`, `input_dropped_per_sec` e `output_dropped_per_sec` nos logs dos brokers e o efeito nas métricas dos publicadores saudáveis.
+- Interpretar as taxas do broker como contadores locais/tentativas, e as entregas e latências do loadgen como observações best effort. O primeiro/último ciclo pode ser parcial; repetir a execução e registrar o ambiente.
 
 ### W03 — Fairness de concorrentes
 

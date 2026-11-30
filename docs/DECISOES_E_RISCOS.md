@@ -180,6 +180,35 @@
   `go test -race ./...` não pôde compilar: CGO requer `gcc`, ausente no
   ambiente.
 
+## D17 — Métricas do workload de rajadas intermitentes
+
+- **Contexto:** W02 pede um publicador agressivo que envia rajadas intermitentes
+  enquanto outros mantêm uma taxa baixa estável, permitindo comparar latência,
+  recebimentos e descartes. O `loadgen -scenario burst` anterior era contínuo
+  e exportava somente resumos da execução inteira.
+- **Escolha:** preservar `burst` e adicionar `intermittent-burst`. O publicador
+  0 envia a cada 1 ms durante 1 segundo e pausa durante 1 segundo; os demais
+  publicam a cada 20 ms continuamente. O resultado separa contagens, taxas,
+  entregas observadas e latência por publicador nas fases `burst` e `quiet`.
+- **Limite:** a fase de uma entrega deriva do instante monotônico da publicação,
+  não do momento em que o DELIVER chegou. A última fase pode ser parcial e o
+  UDP best effort pode produzir zero amostras; isso não significa latência zero.
+- **Impacto:** somente o gerador e os formatos de saída/documentação mudam; não
+  há alteração no envelope UDP ou na semântica Pub/Sub. Um timestamp adicional
+  é colocado apenas no payload interno que o `loadgen` gera para etiquetar a
+  fase.
+- **Verificação:** testes unitários cobrem alternância, duração parcial,
+  atribuição por publicador/fase e exportação JSON/CSV; `go test ./...` e
+  `go vet ./...` passaram. O reteste real com dois brokers, cinco publicadores
+  e vinte assinantes em Go 1.26.2 executou 12 s: 8.391 PUBLISH ofertados e
+  enviados, 83.800 DELIVER observados e 4.201 eventos `RATE_LIMITED`. O
+  publicador agressivo ofertou 5.995 eventos na fase `burst` e zero em `quiet`;
+  os quatro publicadores estáveis publicaram nas duas fases e tiveram amostras
+  de latência observadas. Uma tentativa prévia em Go 1.26.1 terminou com
+  `0xc0000005`, consistente com D13. `go test -race ./cmd/loadgen` não pôde
+  executar porque CGO está desabilitado no ambiente.
+- **Situação:** implementado em T036.
+
 ## Recomendação de revisão pela equipe
 
 Antes de Codex finalizar `T016–T019`, aprovar explicitamente **D02 e D03**. As demais decisões são esclarecimentos que podem ser implementados enquanto a equipe testa. Se professor solicitar uma garantia incompatível com UDP + dados descartáveis, registrar a alteração em uma nova versão da spec e da constituição antes de mexer no código.

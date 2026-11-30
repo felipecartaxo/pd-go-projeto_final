@@ -40,6 +40,7 @@ func TestMeasureLatencyRejectsForeignRunAndNegativeResult(t *testing.T) {
 		{name: "foreign run", runID: "other", sentElapsed: int64(time.Millisecond), observed: 2 * time.Millisecond},
 		{name: "future send", runID: "run-1", sentElapsed: int64(3 * time.Millisecond), observed: 2 * time.Millisecond},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			payload, err := json.Marshal(loadgenPayload{RunID: tt.runID, PublisherID: "loadgen-pub-0", SentAtElapsedNS: tt.sentElapsed})
@@ -50,6 +51,27 @@ func TestMeasureLatencyRejectsForeignRunAndNegativeResult(t *testing.T) {
 				t.Fatal("measureLatency() accepted an invalid sample")
 			}
 		})
+	}
+}
+
+func TestMeasureLatencyDetailsReturnsScenarioElapsedTime(t *testing.T) {
+	runStarted := time.Now()
+	payload, err := json.Marshal(loadgenPayload{
+		RunID:             "run-1",
+		PublisherID:       "loadgen-pub-0",
+		SentAtElapsedNS:   int64(7 * time.Millisecond),
+		ScenarioElapsedNS: int64(3 * time.Millisecond),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, publisherID, scenarioElapsed, ok := measureLatencyAndPublisherDetails(
+		payload, "run-1", runStarted, runStarted.Add(19*time.Millisecond),
+	)
+	if !ok || got != 12*time.Millisecond || publisherID != "loadgen-pub-0" ||
+		scenarioElapsed != 3*time.Millisecond {
+		t.Fatalf("measurement = %s/%q/%s/%v", got, publisherID, scenarioElapsed, ok)
 	}
 }
 

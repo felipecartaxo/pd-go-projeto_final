@@ -53,6 +53,7 @@
 - [x] **T033 — Medir latência observada no loadgen.** Incluir no payload gerado o identificador da execução e timestamp monotônico relativo; calcular média e P50/P95/P99 agregadas e por assinante, com reservatório finito para percentis; exportar em JSON/CSV e no resumo CLI sem alterar o wire protocol. **Aceite:** testes de cálculo, limites e exportação passam; `go test ./...` passa; semântica e limitações documentadas. `go vet ./...` e smoke test local de dois brokers também passaram; `-race` ficou indisponível por CGO/compiler ausente.
 - [x] **T034 — Calcular e expor throughput observado.** Derivar taxas de publicação oferecida/enviada e DELIVER recebido no `loadgen`, também por assinante/publicador; exibir taxas de processamento, tentativas de entrega e descartes dos contadores locais em cada broker. Separar tentativa UDP de recebimento efetivamente observado. **Aceite:** testes de janelas/deltas e exportação passam; `go test ./...` e smoke test de dois brokers validam taxas positivas e observáveis; documentar unidade, janela e limites sem alterar o protocolo. `go vet ./...` passou; `go test -race ./...` ficou indisponível porque CGO exige `gcc`, ausente no ambiente.
 - [x] **T035 — Documentar testes manuais de latência e throughput.** Acrescentar ao guia casos passo a passo para medir média/P95/P99, exportar métricas em JSON/CSV e observar throughput/descartes nos brokers. **Aceite:** comandos, terminais, saídas esperadas e limitações de best effort estão descritos em `docs/GUIA_EXECUCAO_TESTES.md`.
+- [x] **T036 — Implementar métricas para rajadas intermitentes.** Adicionar cenário `intermittent-burst` sem alterar os cenários existentes; separar taxas, entregas observadas e latência por publicador entre fases de rajada e pausa; documentar o workload W02 e comandos manuais. **Aceite:** testes de fases/exportação passam; `go test ./...` e `go vet ./...` passam; reteste completo com dois brokers, cinco publicadores e vinte assinantes confirmou fases distintas, carga estável e latências observadas em Go 1.26.2; documentar limites best effort e não alterar o wire protocol. `go test -race ./cmd/loadgen` não executou porque CGO está desabilitado.
 
 ## Rastreabilidade resumida
 
@@ -72,6 +73,7 @@
 | Medição de latência média e P50/P95/P99 de entregas observadas | T033 — `cmd/loadgen/latency_test.go`, testes de exportação em `cmd/loadgen/main_test.go`; `docs/METRICAS.md` |
 | RNF02: throughput de publicação, tentativas, recebimento observado e descartes | T034 — testes `cmd/loadgen/throughput_test.go`, `cmd/broker/throughput_test.go`; `docs/METRICAS.md` |
 | Guia manual para latência, throughput e descarte sob rajada | T035 — `docs/GUIA_EXECUCAO_TESTES.md` |
+| W02: comparação de rajadas intermitentes por fase e publicador | T036 — `cmd/loadgen/intermittent_burst_test.go`, testes de latência/exportação; `docs/METRICAS.md`, `docs/PLANO_DE_TESTES.md`, `docs/GUIA_EXECUCAO_TESTES.md` |
 
 ## Convenção de trabalho com Codex
 

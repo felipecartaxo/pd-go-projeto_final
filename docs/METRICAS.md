@@ -25,6 +25,7 @@ automático quando não informado por `-run-id`.
 | `deliver_received_per_sec` | eventos DELIVER observados pelo loadgen | eventos/s, agregado e por assinante |
 | `publish_offered_per_sec`, `publish_sent_per_sec` | ticks de publicação ofertados e envios UDP aceitos localmente pela API | eventos/s/loadgen |
 | `publisher_metrics` | contagens e taxas publicadas/enviadas e entregas observadas associadas por `publisher_id` no payload gerado | por publicador de carga |
+| `intermittent_burst_metrics` | contagens, taxas e latência observada por publicador, separadas em fases de rajada e pausa do cenário `intermittent-burst` | por publicador e fase |
 | `rate_limited_per_sec`, `no_subscribers_per_sec`, `input_dropped_per_sec`, `output_dropped_per_sec` | descartes por motivo no broker | eventos/s/broker |
 | `dropped_events_per_sec` | soma dos quatro contadores de descarte acima | eventos de descarte/s/broker, não mensagens distintas |
 | `delivery_write_failures_per_sec` | tentativas DELIVER cujo envio UDP local falhou | falhas/s/broker |
@@ -65,6 +66,18 @@ cliente. Use a observação do `loadgen` para `deliver_received_per_sec`.
 `dropped_events_per_sec` agrega eventos de causas distintas e pode contar
 descartes por fila de vários assinantes; não deve ser interpretado como taxa de
 mensagens publicadas únicas perdidas.
+
+O cenário `intermittent-burst` mantém o publicador 0 ativo a cada 1 ms durante
+1 segundo e o pausa durante o segundo seguinte; os demais publicadores mantêm
+cadência de 20 ms nas duas fases. `intermittent_burst_metrics` separa
+`burst`/`quiet` e informa, por publicador, eventos ofertados/enviados,
+entregas observadas, taxas por segundo e latência média/P50/P95/P99. A fase de
+uma entrega é determinada pelo tempo da publicação no payload; assim, mensagens
+de assinantes lentos são atribuídas à fase em que foram geradas. A duração das
+fases parte do início da janela de carga, inclui o registro dos publicadores,
+mas não a preparação dos assinantes; a última fase pode ser parcial. Compare
+os valores por fase e também observe os logs de intervalo dos brokers; taxas do
+broker são tentativas/contadores locais, não recebimentos confirmados.
 
 O `loadgen` registra o tempo monotônico decorrido desde o início da execução no
 payload durante a preparação de cada publicação, antes da chamada `Publish`.

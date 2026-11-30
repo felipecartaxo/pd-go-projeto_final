@@ -1,6 +1,6 @@
 # Quickstart — execução local e testes
 
-> **Estado da implementação:** T001–T034 fornecem brokers UDP, biblioteca, demo e `loadgen`. O `loadgen` exporta throughput de publicações/entregas e latência média/P50/P95/P99 em JSON/CSV; os brokers registram taxas de processamento, tentativas e descartes. Veja definições e limitações em `docs/METRICAS.md`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos.
+> **Estado da implementação:** T001–T036 fornecem brokers UDP, biblioteca, demo e `loadgen`. O `loadgen` exporta throughput de publicações/entregas e latência média/P50/P95/P99 em JSON/CSV, incluindo comparações por fase no cenário `intermittent-burst`; os brokers registram taxas de processamento, tentativas e descartes. Veja definições e limitações em `docs/METRICAS.md`. Os comandos abaixo são executáveis em localhost com os dois brokers ativos.
 
 **ATENÇÃO:** use os comandos como estão documentados. Para o roteiro PowerShell completo, incluindo carga e failover manual, consulte `docs/GUIA_EXECUCAO_TESTES.md`. Não inferir entrega garantida de uma execução local bem-sucedida.
 
@@ -135,6 +135,17 @@ A ausência do aviso pode representar perda UDP; o broker tenta ACK/retry limita
 ```bash
 go run ./cmd/loadgen -scenario burst -duration 15s -publishers 5 -subscribers 20 -brokers 127.0.0.1:9001,127.0.0.1:9002 -topic loadgen/burst-manual -run-id burst-001 -gomaxprocs 1 -output results-burst.csv
 ```
+
+Para comparar um publicador que alterna 1 segundo de rajada (1 ms entre
+publicações) e 1 segundo de pausa com outros publicadores estáveis:
+
+```bash
+go run ./cmd/loadgen -scenario intermittent-burst -duration 12s -publishers 5 -subscribers 20 -brokers 127.0.0.1:9001,127.0.0.1:9002 -topic loadgen/intermittent-burst-manual -run-id intermittent-burst-001 -gomaxprocs 1 -output results-intermittent-burst.json
+```
+
+O campo `intermittent_burst_metrics` separa taxas, entregas observadas e
+latência por publicador nas fases `burst` e `quiet`; os valores não são
+garantidos e devem ser interpretados como medições best effort.
 
 ## 5. Failover transparente
 

@@ -627,6 +627,53 @@ Saída esperada:
 PASS
 ```
 
+### Requisito 6A — Medir rajadas intermitentes e comparar publicadores
+
+Deixe os brokers ativos nos Terminais 1 e 2. Esse cenário alterna o publicador
+0 entre 1 segundo publicando a cada 1 ms e 1 segundo de pausa; os outros
+publicadores mantêm uma taxa baixa e estável de 1 mensagem a cada 20 ms.
+
+**Terminal 7 — executar cinco publicadores e vinte assinantes por 12 segundos:**
+
+```powershell
+$run = Get-Date -Format 'yyyyMMdd-HHmmss'
+$topic = "professor/rajada-intermitente-$run"
+$output = ".\rajada-intermitente-$run.json"
+go run ./cmd/loadgen -scenario intermittent-burst -duration 12s -publishers 5 -subscribers 20 -brokers '127.0.0.1:9001,127.0.0.1:9002' -topic $topic -run-id "rajada-intermitente-$run" -gomaxprocs 1 -output $output
+```
+
+Saída esperada: uma linha `wrote` com contagens, taxas e latências globais.
+Confira também as métricas específicas das fases e de cada publicador:
+
+```powershell
+$result = Get-Content -Raw -Path $output | ConvertFrom-Json
+foreach ($phase in $result.intermittent_burst_metrics) {
+    "`nphase=$($phase.phase) duration_ms=$($phase.duration_ms)"
+    $phase.publishers | Format-Table client_id,offered,sent,deliveries_received,publish_offered_per_sec,deliver_received_per_sec,@{Name='latency_mean_ms';Expression={$_.latency.mean_ms}},@{Name='latency_p95_ms';Expression={$_.latency.p95_ms}},@{Name='latency_p99_ms';Expression={$_.latency.p99_ms}}
+}
+$burst = $result.intermittent_burst_metrics | Where-Object phase -eq 'burst'
+$quiet = $result.intermittent_burst_metrics | Where-Object phase -eq 'quiet'
+if (-not $burst -or -not $quiet -or $burst.publishers[0].offered -le 0 -or $quiet.publishers[0].offered -ne 0) { throw 'Fases ou perfil do publicador agressivo não observados' }
+for ($i = 1; $i -lt 5; $i++) {
+    if ($burst.publishers[$i].offered -le 0 -or $quiet.publishers[$i].offered -le 0) { throw "Publicador estável $i não publicou nas duas fases" }
+}
+```
+
+**Terminais 1 e 2 — observar durante a execução:** procure as linhas
+`broker throughput interval`, principalmente `publish_accepted_per_sec`,
+`rate_limited_per_sec` e descartes. Os números variam com o ambiente; a taxa
+de `rate_limited` pode não ser positiva em todas as execuções se o broker
+conseguir processar a carga sem atingir o limite.
+
+**O que testa:** o publicador agressivo realmente alterna entre carga e pausa;
+os demais continuam publicando em ambas as fases; o resultado separa taxas,
+entregas observadas e latência por publicador/fase. A fase de uma entrega é
+classificada pela fase da publicação, não pelo momento em que o assinante a
+recebe. Zero amostras de latência significa nenhuma entrega mensurável naquela
+fase, não latência zero. As taxas do broker são processamento/tentativas
+locais, enquanto o loadgen mede recebimentos efetivamente observados sob
+semântica UDP best effort.
+
 ### Requisito 7 — Brokers múltiplos transparentes na biblioteca
 
 **Terminal 3 — criar o tópico para o failover:**

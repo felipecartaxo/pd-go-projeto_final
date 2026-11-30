@@ -20,38 +20,39 @@ import (
 )
 
 type result struct {
-	Scenario                 string                      `json:"scenario"`
-	RunID                    string                      `json:"run_id"`
-	StartedAt                time.Time                   `json:"started_at"`
-	DurationMS               int64                       `json:"duration_ms"`
-	Publishers               int                         `json:"publishers"`
-	Subscribers              int                         `json:"subscribers"`
-	Topic                    string                      `json:"topic"`
-	Topics                   []string                    `json:"topics"`
-	Offered                  uint64                      `json:"offered"`
-	Sent                     uint64                      `json:"sent"`
-	Received                 uint64                      `json:"received"`
-	RateLimited              uint64                      `json:"rate_limited"`
-	Throughput               throughputMetrics           `json:"throughput"`
-	PublisherMetrics         []publisherThroughputResult `json:"publisher_metrics"`
-	LatencySamples           uint64                      `json:"latency_samples"`
-	LatencyPercentileSamples int                         `json:"latency_percentile_samples"`
-	LatencyUnmeasured        uint64                      `json:"latency_unmeasured"`
-	LatencyMeanMS            float64                     `json:"latency_mean_ms"`
-	LatencyP50MS             float64                     `json:"latency_p50_ms"`
-	LatencyP95MS             float64                     `json:"latency_p95_ms"`
-	LatencyP99MS             float64                     `json:"latency_p99_ms"`
-	SubscriberMetrics        []subscriberLatencyResult   `json:"subscriber_metrics"`
-	GoVersion                string                      `json:"go_version"`
-	GOOS                     string                      `json:"goos"`
-	GOARCH                   string                      `json:"goarch"`
-	CPUCount                 int                         `json:"cpu_count"`
-	GOMAXPROCS               int                         `json:"gomaxprocs"`
-	Note                     string                      `json:"note"`
+	Scenario                 string                         `json:"scenario"`
+	RunID                    string                         `json:"run_id"`
+	StartedAt                time.Time                      `json:"started_at"`
+	DurationMS               int64                          `json:"duration_ms"`
+	Publishers               int                            `json:"publishers"`
+	Subscribers              int                            `json:"subscribers"`
+	Topic                    string                         `json:"topic"`
+	Topics                   []string                       `json:"topics"`
+	Offered                  uint64                         `json:"offered"`
+	Sent                     uint64                         `json:"sent"`
+	Received                 uint64                         `json:"received"`
+	RateLimited              uint64                         `json:"rate_limited"`
+	Throughput               throughputMetrics              `json:"throughput"`
+	PublisherMetrics         []publisherThroughputResult    `json:"publisher_metrics"`
+	LatencySamples           uint64                         `json:"latency_samples"`
+	LatencyPercentileSamples int                            `json:"latency_percentile_samples"`
+	LatencyUnmeasured        uint64                         `json:"latency_unmeasured"`
+	LatencyMeanMS            float64                        `json:"latency_mean_ms"`
+	LatencyP50MS             float64                        `json:"latency_p50_ms"`
+	LatencyP95MS             float64                        `json:"latency_p95_ms"`
+	LatencyP99MS             float64                        `json:"latency_p99_ms"`
+	SubscriberMetrics        []subscriberLatencyResult      `json:"subscriber_metrics"`
+	IntermittentBurstMetrics []intermittentBurstPhaseResult `json:"intermittent_burst_metrics,omitempty"`
+	GoVersion                string                         `json:"go_version"`
+	GOOS                     string                         `json:"goos"`
+	GOARCH                   string                         `json:"goarch"`
+	CPUCount                 int                            `json:"cpu_count"`
+	GOMAXPROCS               int                            `json:"gomaxprocs"`
+	Note                     string                         `json:"note"`
 }
 
 func main() {
-	scenario := flag.String("scenario", "fanout", "fanout|burst|fairness|failover")
+	scenario := flag.String("scenario", "fanout", "fanout|burst|intermittent-burst|fairness|failover")
 	duration := flag.Duration("duration", 15*time.Second, "duration")
 	publishers := flag.Int("publishers", 1, "publishers")
 	subscribers := flag.Int("subscribers", 1, "subscribers")
@@ -127,6 +128,10 @@ func main() {
 	publisherOffered := make([]uint64, *publishers)
 	publisherSent := make([]uint64, *publishers)
 	publisherReceived := make([]uint64, *publishers)
+	var intermittentMetrics *intermittentBurstAccumulator
+	if *scenario == "intermittent-burst" {
+		intermittentMetrics = newIntermittentBurstAccumulator(*publishers)
+	}
 	for i := range publisherIDs {
 		publisherIDs[i] = fmt.Sprintf("loadgen-pub-%d", i)
 		publisherIndexes[publisherIDs[i]] = i
@@ -167,7 +172,7 @@ func main() {
 				message := messageValue.Interface().(pubsub.Message)
 				atomic.AddUint64(&received, 1)
 				subscriberReceived[index]++
-				if measured, publisherID, ok := measureLatencyAndPublisher(message.Payload, executionID, started, time.Now()); ok {
+				if measured, publisherID, sentAtElapsed, ok := measureLatencyAndPublisherDetails(message.Payload, executionID, started, time.Now()); ok {
 					publisherIndex, knownPublisher := publisherIndexes[publisherID]
 					if !knownPublisher {
 						atomic.AddUint64(&latencyUnmeasured, 1)
@@ -176,6 +181,11 @@ func main() {
 					latency.Add(measured)
 					subscriberLatencies[index].Add(measured)
 					atomic.AddUint64(&publisherReceived[publisherIndex], 1)
+					intermittentMetrics.RecordDelivery(
+						publisherIndex,
+						intermittentBurstPhase(sentAtElapsed),
+						measured,
+					)
 				} else {
 					atomic.AddUint64(&latencyUnmeasured, 1)
 				}
@@ -198,7 +208,7 @@ func main() {
 		go func(i int, c *pubsub.Client) {
 			defer wg.Done()
 			interval := 20 * time.Millisecond
-			if (*scenario == "burst" || *scenario == "fairness") && i == 0 {
+			if (*scenario == "burst" || *scenario == "fairness" || *scenario == "intermittent-burst") && i == 0 {
 				interval = time.Millisecond
 			}
 			ticker := time.NewTicker(interval)
@@ -211,14 +221,23 @@ func main() {
 				if !publish {
 					return
 				}
+				publishPhase := intermittentBurstPhase(time.Since(loadStarted))
+				if *scenario == "intermittent-burst" && i == 0 && publishPhase != burstPhaseActive {
+					continue
+				}
 				atomic.AddUint64(&offered, 1)
 				atomic.AddUint64(&publisherOffered[i], 1)
+				intermittentMetrics.RecordPublish(i, publishPhase)
 				topic := topicForSequence(topics, atomic.AddUint64(&topicSequence, 1)-1)
-				payload, marshalErr := json.Marshal(loadgenPayload{
+				loadPayload := loadgenPayload{
 					RunID:           executionID,
 					PublisherID:     publisherIDs[i],
 					SentAtElapsedNS: time.Since(started).Nanoseconds(),
-				})
+				}
+				if *scenario == "intermittent-burst" {
+					loadPayload.ScenarioElapsedNS = time.Since(loadStarted).Nanoseconds()
+				}
+				payload, marshalErr := json.Marshal(loadPayload)
 				if marshalErr != nil {
 					log.Printf("encode loadgen payload: %v", marshalErr)
 					continue
@@ -226,6 +245,7 @@ func main() {
 				if _, e := c.Publish(ctx, topic, payload); e == nil {
 					atomic.AddUint64(&sent, 1)
 					atomic.AddUint64(&publisherSent[i], 1)
+					intermittentMetrics.RecordPublishSent(i, publishPhase)
 				}
 			}
 		}(i, c)
@@ -282,6 +302,7 @@ func main() {
 		LatencyP95MS:             latencySummary.P95MS,
 		LatencyP99MS:             latencySummary.P99MS,
 		SubscriberMetrics:        subscriberMetrics,
+		IntermittentBurstMetrics: intermittentMetrics.Snapshot(loadElapsed, publisherIDs),
 		GoVersion:                runtime.Version(),
 		GOOS:                     runtime.GOOS,
 		GOARCH:                   runtime.GOARCH,
@@ -342,7 +363,11 @@ func writeResult(path string, r result) error {
 		if marshalErr != nil {
 			return fmt.Errorf("marshal publisher metrics: %w", marshalErr)
 		}
-		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "topics", "offered", "sent", "received", "rate_limited", "load_duration_ms", "publish_offered_per_sec", "publish_sent_per_sec", "deliver_received_per_sec", "latency_samples", "latency_percentile_samples", "latency_unmeasured", "latency_mean_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms", "subscriber_metrics_json", "publisher_metrics_json", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note"}); e != nil {
+		intermittentMetrics, marshalErr := json.Marshal(r.IntermittentBurstMetrics)
+		if marshalErr != nil {
+			return fmt.Errorf("marshal intermittent burst metrics: %w", marshalErr)
+		}
+		if e = w.Write([]string{"scenario", "run_id", "started_at", "duration_ms", "publishers", "subscribers", "topic", "topics", "offered", "sent", "received", "rate_limited", "load_duration_ms", "publish_offered_per_sec", "publish_sent_per_sec", "deliver_received_per_sec", "latency_samples", "latency_percentile_samples", "latency_unmeasured", "latency_mean_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms", "subscriber_metrics_json", "publisher_metrics_json", "intermittent_burst_metrics_json", "go_version", "goos", "goarch", "cpu_count", "gomaxprocs", "note"}); e != nil {
 			return e
 		}
 		if e = w.Write([]string{
@@ -354,7 +379,8 @@ func writeResult(path string, r result) error {
 			fmt.Sprint(r.LatencySamples), fmt.Sprint(r.LatencyPercentileSamples), fmt.Sprint(r.LatencyUnmeasured),
 			fmt.Sprintf("%.3f", r.LatencyMeanMS), fmt.Sprintf("%.3f", r.LatencyP50MS),
 			fmt.Sprintf("%.3f", r.LatencyP95MS), fmt.Sprintf("%.3f", r.LatencyP99MS),
-			string(subscriberMetrics), string(publisherMetrics), r.GoVersion, r.GOOS, r.GOARCH, fmt.Sprint(r.CPUCount),
+			string(subscriberMetrics), string(publisherMetrics), string(intermittentMetrics),
+			r.GoVersion, r.GOOS, r.GOARCH, fmt.Sprint(r.CPUCount),
 			fmt.Sprint(r.GOMAXPROCS), r.Note,
 		}); e != nil {
 			return e

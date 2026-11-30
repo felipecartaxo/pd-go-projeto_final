@@ -27,6 +27,7 @@ Documentos de origem:
 | RNF01: medir latência de entrega sem alegar deadline de tempo real | T033 | T033 | `cmd/loadgen/latency_test.go`, testes de exportação em `cmd/loadgen/main_test.go`; `docs/METRICAS.md` |
 | RNF02: medir publicações processadas, entregas tentadas/recebidas e descartes por segundo | T034 | T034 | `cmd/broker/throughput_test.go`, `cmd/loadgen/throughput_test.go`; logs de `cmd/broker`; `docs/METRICAS.md` |
 | Guia manual para reproduzir latência, throughput e descartes sob rajada | RNF01–RNF02 | T035 | `docs/GUIA_EXECUCAO_TESTES.md` |
+| W02: carga intermitente e comparação de métricas por publicador/fase | US04.4, RNF01–RNF02, RNF04 | T036 | `cmd/loadgen/intermittent_burst_test.go`; `docs/PLANO_DE_TESTES.md`, `docs/GUIA_EXECUCAO_TESTES.md` |
 
 ## Pontos além do texto literal (propostas, não fatos da fonte)
 
