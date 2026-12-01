@@ -38,7 +38,9 @@ Os dois brokers trocam heartbeat, interesses, atualizações de catálogo e snap
 
 ## 3. Cenário implementado
 
-O Cenário C foi tratado como uma interação em tempo real com público consumidor e publicadores heterogêneos. Os principais requisitos de comportamento são:
+O Cenário C — Interação ao Vivo — foi escolhido porque representa uma carga de eventos em que poucos publicadores podem gerar atualizações para muitos participantes, com rajadas e necessidade de baixa latência. Como o enunciado admite perda de mensagens individuais, a equipe priorizou continuidade do serviço, fan-out e isolamento de sobrecarga, em vez de persistência ou entrega garantida. Essa escolha torna UDP e o modelo Pub/Sub coerentes com o problema, mas não seria adequada para eventos que precisem ser auditáveis ou obrigatoriamente entregues.
+
+Os principais requisitos de comportamento são:
 
 - publicação e inscrição por tópico;
 - criação e exclusão dinâmica de tópicos;
@@ -128,17 +130,17 @@ Os ensaios locais exigiram Go compatível com o runtime UDP do Windows. Os regis
 
 ## 7. Campanha de desempenho avaliada
 
-Os resultados abaixo são de uma execução registrada em `benchmarks/campanhas/results/20261130-210414/`. São medições locais em um único ambiente; não são requisitos numéricos do enunciado, SLA ou garantia de produção.
+Os resultados abaixo são de uma execução por configuração registrada em `benchmarks/campanhas/results/20261130-210414/` — não são médias de repetições. A campanha completa é configurada para repetir cenários, mas os dados desta pasta são uma amostra local única. O ambiente registrado foi Windows/amd64, Go 1.27.4, 12 processadores lógicos e `GOMAXPROCS=12`. Portanto, os números não são requisitos do enunciado, SLA ou garantia de produção.
 
-| Cenário | Publicados enviados | Recebidos observados | Taxa recebida | Latência média | P95 | P99 | Resultado |
-|---|---:|---:|---:|---:|---:|---:|---|
-| W01 — fan-out leve, 20 assinantes | 300 | 6.000 | 399,997/s | 0,064 ms | 0,591 ms | 0,785 ms | 100% dos entregáveis esperados observados |
-| W02 — rajada, 5 publicadores | 26.388 | 359.540 | 5.992,318/s | 0,322 ms | 1,084 ms | 1,640 ms | 68,126% de entrega observada |
-| W03 — baseline, 1 publicador | 3.000 | 60.000 | 999,997/s | 0,059 ms | 0,572 ms | 0,731 ms | 100% dos entregáveis esperados observados |
-| W03 — com publicador agressor | 17.396 | 179.700 | 2.994,987/s | 0,073 ms | 0,567 ms | 0,798 ms | 51,650% de entrega observada |
-| W04 — failover B1 | 3.000 | 58.379 | 972,977/s | 0,076 ms | 0,548 ms | 0,766 ms | 97,298% na janela completa |
+| Cenário | Carga | DELIVER recebidos / esperados | Taxa recebida | Média | P95 | P99 | Entrega observada |
+|---|---|---:|---:|---:|---:|---:|---:|
+| W01 — fan-out leve | 1 publicador, 20 assinantes, 20 pub/s | 6.000 / 6.000 | 399,997/s | 0,064 ms | 0,591 ms | 0,785 ms | 100% |
+| W02 — rajada | 5 publicadores, 20 assinantes; 1 agressor | 359.540 / 527.760 | 5.992,318/s | 0,322 ms | 1,084 ms | 1,640 ms | 68,126% |
+| W03 — baseline | 1 publicador, 20 assinantes, 50 pub/s | 60.000 / 60.000 | 999,997/s | 0,059 ms | 0,572 ms | 0,731 ms | 100% |
+| W03 — com agressor | 2 publicadores, 20 assinantes; 1 agressor | 179.700 / 347.920 | 2.994,987/s | 0,073 ms | 0,567 ms | 0,798 ms | 51,650% |
+| W04 — failover B1 | publicador em B2, 20 assinantes inicialmente em B1 | 58.379 / 60.000 | 972,977/s | 0,076 ms | 0,548 ms | 0,766 ms | 97,298% |
 
-Nas campanhas, as entregas esperadas são calculadas pela carga e pelas assinaturas observadas. A taxa recebida conta eventos `DELIVER` observados pelo loadgen, não IDs únicos.
+O denominador representa as entregas aplicáveis conforme publicações enviadas e assinaturas ativas; a taxa recebida conta eventos `DELIVER` observados pelo loadgen, não confirmações do broker. `sent` significa que o sistema operacional aceitou o envio UDP local, não que os brokers ou assinantes receberam a publicação. A latência é medida no processo de carga, do timestamp inserido antes de `Publish` até a observação do `DELIVER`; não é RTT nem uma medida isolada do broker.
 
 ### 7.1 W01 — fan-out
 
@@ -153,7 +155,7 @@ Os maiores P95 individuais ficaram abaixo de 0,754 ms. O resultado indica bom co
 
 ### 7.2 W02 — rajada
 
-Durante cinco publicadores e uma carga agressiva, houve 26.388 publicações enviadas localmente e 359.540 entregas observadas. A oferta agressora gerou 8.411 notificações de `RATE_LIMITED`. A taxa observada foi de 5.992,318 entregas/s.
+Com cinco publicadores — quatro saudáveis e um agressor — houve 26.388 publicações enviadas localmente e 359.540 de 527.760 entregas aplicáveis observadas (68,126%). A oferta agressora gerou 8.411 notificações de `RATE_LIMITED`. A taxa observada foi de 5.992,318 entregas/s.
 
 Os publicadores saudáveis continuaram enviando a 50 mensagens/s cada. O agressor ofereceu aproximadamente 239,85 mensagens/s e recebeu limitação conforme a política. Os resultados sustentam o mecanismo de isolamento por publicador, ainda que o ambiente tenha perdido 31,874% das entregas esperadas nessa execução.
 
@@ -161,13 +163,13 @@ O P95 agregado foi 1,084 ms e o P99 foi 1,640 ms, ainda abaixo de 2 ms nesta cam
 
 ### 7.3 W03 — fairness
 
-O cenário saudável sem agressor recebeu 60.000 entregas em 3.000 publicações. Com o agressor, o publicador saudável recebeu 59.980 entregas pelo menos em observação agregada e manteve aproximadamente 50 mensagens/s. O P95 do publicador saudável passou de 0,572 ms no baseline para 0,597 ms com agressor, um aumento observado de aproximadamente 4,4%.
+No baseline, o publicador saudável enviou 3.000 publicações e seus 20 assinantes observaram 60.000 entregas. Com um agressor, o publicador saudável enviou 2.999 publicações e seus assinantes observaram as 59.980 entregas esperadas (100% para esse fluxo); o P95 desse publicador passou de 0,5717 ms para 0,5966 ms, aumento de aproximadamente 4,4%. O agressor enviou 14.397 publicações e recebeu 8.411 notificações `RATE_LIMITED`. Apesar da boa preservação do fluxo saudável nessa execução, o cenário combinado perdeu 48,350% do total de entregas aplicáveis, principalmente no fluxo agressor. Portanto, o resultado sustenta a eficácia do isolamento para o participante saudável, mas não sustenta entrega completa sob sobrecarga.
 
-Os dados mostram que o publicador agressor foi limitado e contabilizado, enquanto o participante saudável continuou produzindo e recebendo entregas. Isso não elimina perdas sob carga; apenas demonstra que a proteção por publicador evitou que o agressor ocupasse o uso esperado do participante saudável.
+Essa comparação é uma observação de uma execução por configuração, não uma estimativa estatística da variação de latência nem prova de fairness para qualquer carga.
 
 ### 7.4 W04 — failover
 
-A falha induzida ocorreu aproximadamente 20 segundos após o início da carga. A biblioteca detectou o broker B1 indisponível e restaurou as inscrições no B2 em aproximadamente 1,323–1,338 segundos após o instante observado da falha. Os diferentes assinantes receberam o próximo `DELIVER` entre 2 ms e 19 ms após a restauração.
+A parada de B1 foi solicitada aproximadamente 20 segundos após o início da carga. Usando o marcador de solicitação de parada registrado pela campanha como referência, os clientes detectaram a falha entre 1,323 e 1,334 s depois e restauraram as inscrições no B2 entre 1,324 e 1,338 s. Os assinantes observaram o primeiro `DELIVER` entre 2 ms e 19 ms após a restauração.
 
 Foram observadas 58.379 entregas de 60.000 entregáveis esperadas na janela completa, ou 97,298%. A latência agregada foi:
 
@@ -176,7 +178,7 @@ Foram observadas 58.379 entregas de 60.000 entregáveis esperadas na janela comp
 - P99: 0,766 ms;
 - 20 trocas de broker registradas.
 
-Houve variação de 1,338 ms a 1,356 ms no tempo total de recuperação entre clientes. Isso é uma amostra local da detecção e da restauração; não é um limite máximo de failover nem prova de zero downtime.
+O tempo total entre o marcador de parada e a primeira entrega após recuperação variou de 1,338 a 1,356 s (1.338–1.356 ms). A campanha registrou 20 trocas de broker e 2,702% de perda na janela completa. Isso demonstra recuperação automática, mas também uma interrupção perceptível e perda de mensagens durante a transição. O intervalo usa o marcador de solicitação, não uma medição física exata do instante em que o processo parou; é uma amostra local, não um limite máximo de failover nem prova de zero downtime.
 
 ## 8. Tradeoffs e limitações
 
@@ -233,6 +235,6 @@ Os procedimentos detalhados estão em:
 
 ## 11. Conclusão
 
-A solução final implementa integralmente a arquitetura proposta para o Cenário C: dois brokers UDP, catálogo coordenado, pub/sub local e remoto, failover da biblioteca, isolamento de sobrecarga e observabilidade da carga.
+A solução final implementa a arquitetura proposta para o Cenário C: dois brokers UDP, catálogo coordenado, pub/sub local e remoto, failover na biblioteca, limitação por publicador, filas finitas e métricas observáveis. A defesa principal é a adequação ao perfil de eventos transitórios para muitos consumidores: controle administrativo tem confirmação/retry limitado, enquanto dados privilegiam baixa latência e aceitam perda.
 
-Os ensaios locais confirmaram baixo tempo de entrega em carga leve, continuidade do publicador saudável sob agressor e restauração das inscrições em aproximadamente 1,3 segundo no cenário W04. Ao mesmo tempo, os resultados refletem as limitações fundamentais de UDP e memória volátil: perda sob saturação, inconclusividade de controle e ausência de replay durante a troca de broker.
+Os resultados delimitam claramente o que foi alcançado: em carga leve, 6.000 de 6.000 entregas foram observadas; no cenário de fairness, o fluxo saudável preservou 100% das entregas esperadas nessa execução, embora o tráfego total combinado tenha perdido quase metade das entregas; no failover, as inscrições foram recuperadas em cerca de 1,3 s, com 2,702% de perda na janela. Assim, a solução demonstra fan-out, isolamento parcial e recuperação, mas não entrega garantida, continuidade sem interrupção nem escalabilidade sem limite. Esses limites são consequências explícitas dos tradeoffs de UDP, memória volátil e dois brokers fixos, e devem fazer parte da apresentação ao professor.
