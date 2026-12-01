@@ -1,0 +1,238 @@
+# Relatório final — Middleware Pub/Sub UDP para interação ao vivo
+
+## 1. Resumo da solução
+
+Este projeto implementa o Cenário C — Interação ao Vivo com um middleware Pub/Sub em Go, usando JSON sobre UDP. A solução contém:
+
+- dois brokers UDP fixos, nas portas locais `9001` e `9002`;
+- Broker 1 como coordenador exclusivo da criação e exclusão de tópicos;
+- Broker 2 como réplica e como broker de dados para tópicos já conhecidos;
+- biblioteca Go pública em `pkg/pubsub`;
+- interface de linha de comando para demonstração em `cmd/demo`;
+- gerador de carga e exportação em CSV/JSON em `cmd/loadgen`;
+- scripts reprodutíveis de carga e gráficos em `benchmarks/campanhas`;
+- catálogo, sessões e inscrições em memória, sem banco ou armazenamento externo.
+
+A implementação segue a arquitetura aprovada na Etapa 1: desacoplamento por tópicos, escalabilidade por fan-out, dois brokers fixos, mensagens de dados voláteis e recuperação por sessão. Não foram incorporados TCP, WebSocket, banco de dados, Redis, autenticação de produção, descoberta dinâmica de serviços ou eleição distribuída.
+
+## 2. Arquitetura final
+
+```text
+Aplicação Go / demo / loadgen
+        |
+        | biblioteca pkg/pubsub
+        v
+Cliente UDP ----> Broker 1 ----> catálogo coordenado
+   |                   <----UDP peer---->
+   +--> failover ---> Broker 2 ----> réplica + pub/sub local
+                        |
+                        v
+              assinantes UDP locais
+```
+
+Cada datagrama contém um único envelope JSON da versão 1. O limite total é de 1200 bytes no conteúdo JSON serializado. `PUBLISH`, `DELIVER`, `FORWARD_PUBLICATION` e `RATE_LIMITED` são melhores esforços: não possuem ACK positivo de entrega nem retransmissão de dados.
+
+As operações de controle usam `request_id`, retry limitado e cache de idempotência. Quando uma resposta não é confirmada dentro do limite, a biblioteca expõe `INCONCLUSIVE`; isso não significa que a operação foi revertida.
+
+Os dois brokers trocam heartbeat, interesses, atualizações de catálogo e snapshots paginados com `PEER_SYNC`. O encaminhamento cruzado é feito somente para interesses conhecidos no broker remoto. Uma publicação recebida por `FORWARD_PUBLICATION` é entregue apenas aos assinantes locais do receptor e não retorna ao broker de origem.
+
+## 3. Cenário implementado
+
+O Cenário C foi tratado como uma interação em tempo real com público consumidor e publicadores heterogêneos. Os principais requisitos de comportamento são:
+
+- publicação e inscrição por tópico;
+- criação e exclusão dinâmica de tópicos;
+- catálogo coordenado por B1;
+- continuidade de publicação e inscrição em tópicos conhecidos quando B1 cai;
+- migração da biblioteca cliente para o outro broker e restauração das inscrições desejadas;
+- rate limiting separado por publicador;
+- fila limitada por publicador e assinante;
+- descarte `drop-oldest` apenas em dados transitórios;
+- isolamento entre assinante lento e assinantes saudáveis;
+- métricas de processamento, descarte, taxa, latência observada e recuperação.
+
+## 4. Decisões de projeto e defesa
+
+### 4.1 UDP e entrega best effort
+
+UDP foi mantido porque a arquitetura aprovada exige transporte sem confiança em entrega. Isso reduz acoplamento e evita transformar a comunicação de dados em uma sessão confiável cara e desnecessária para eventos descartáveis.
+
+A defesa da decisão é que o projeto garante observabilidade e tentativas limitadas, mas não promete entrega completa. `PUBLISH sent` significa que o socket local aceitou o datagrama; `DELIVER received` representa apenas a observação real no processo assinante.
+
+### 4.2 Duas instâncias fixas
+
+Dois brokers reduzem a complexidade operacional e permitem demonstrar replicação e failover sem introduzir eleição, quorum ou descoberta automática. B1 continua coordenando o catálogo; B2 evita que a falha de B1 derrube o caminho de pub/sub em tópicos já conhecidos.
+
+O tradeoff é que o catálogo não é durável e pode ser perdido se ambos reiniciarem sem memória. Essa consequência é explícita e não foi escondida com persistência adicional.
+
+### 4.3 Controle confiável e dados best effort
+
+Somente controle usa ACK/retry. `PUBLISH` e `DELIVER` não são retransmitidos. Essa separação mantém a latência do caminho de dados baixa e limita o custo de correlação.
+
+Um `OK` de criação/exclusão confirma o commit local no coordenador B1, não a recepção imediata da réplica em B2. A réplica converge assincronamente por ACK, retry e `PEER_SYNC`.
+
+### 4.4 Ausência de inscritos
+
+Quando não há inscritos conhecidos, o broker descarta a publicação e tenta enviar `NO_SUBSCRIBERS` com correlação e ACK limitado. O aviso melhora a ciência do publicador, mas não pode garantir ciência absoluta sobre UDP.
+
+### 4.5 Isolamento por filas e rate limiting
+
+O sistema separa:
+
+- token bucket por publicador;
+- fila de entrada por publicador;
+- fila individual por assinante;
+- despacho justo dos eventos transitórios.
+
+Assim, um assinante lento pode perder mensagens da própria fila sem bloquear os demais, e o publicador agressivo deve ser limitado sem alterar diretamente o envio dos participantes saudáveis.
+
+O tradeoff é perda adicional sob rajada ou fila cheia. O projeto usa descarte `drop-oldest`, mantendo os eventos mais recentes.
+
+### 4.6 Failover transparente na biblioteca
+
+A biblioteca conhece os dois endereços, faz HEARTBEAT e muda de broker quando o ativo não responde. Antes de emitir `BrokerChanged`, re-registra o cliente e tenta restabelecer as inscrições desejadas.
+
+Publicações anteriores à troca não são retransmitidas. Durante a migração, pode haver perda de dados, como esperado em UDP. O objetivo é restaurar o serviço e o estado de inscrição, não garantir continuidade absoluta.
+
+## 5. Implementação concluída
+
+As tarefas T001–T039 estão concluídas no backlog. A implementação inclui:
+
+- protocolo v1 e validação do limite de 1200 bytes;
+- sessões, heartbeat e expiração;
+- catálogo dinâmico;
+- inscrições locais;
+- token bucket por publicador;
+- filas finitas e drop-oldest;
+- publicação local e entre brokers;
+- `NO_SUBSCRIBERS`, `RATE_LIMITED` e controle idempotente;
+- `PEER_HEARTBEAT`, interesse remoto e `PEER_SYNC`;
+- failover da biblioteca;
+- APIs de tópicos, inscrição e publicação;
+- CLI de demonstração e carga multi-tópico;
+- métricas, CSV/JSON e gráficos offline;
+- documentação de execução e rastreabilidade.
+
+## 6. Validação funcional
+
+Os testes automatizados foram executados no repositório:
+
+- `go test ./... -count=1`: aprovado;
+- `go vet ./...`: aprovado;
+- smoke test com dois brokers em processos separados: aprovado;
+- testes de carga demonstraram publicações, entregas observadas, limitação e failover.
+
+`go test -race ./...` não pôde ser executado nesta máquina porque o ambiente não disponibilizou o compilador C exigido pelo CGO. Essa limitação está registrada e não foi apresentada como aprovação do detector de corridas.
+
+Os ensaios locais exigiram Go compatível com o runtime UDP do Windows. Os registros da campanha usam Go `1.27.4` em Windows/amd64, com 12 processadores lógicos.
+
+## 7. Campanha de desempenho avaliada
+
+Os resultados abaixo são de uma execução registrada em `benchmarks/campanhas/results/20261130-210414/`. São medições locais em um único ambiente; não são requisitos numéricos do enunciado, SLA ou garantia de produção.
+
+| Cenário | Publicados enviados | Recebidos observados | Taxa recebida | Latência média | P95 | P99 | Resultado |
+|---|---:|---:|---:|---:|---:|---:|---|
+| W01 — fan-out leve, 20 assinantes | 300 | 6.000 | 399,997/s | 0,064 ms | 0,591 ms | 0,785 ms | 100% dos entregáveis esperados observados |
+| W02 — rajada, 5 publicadores | 26.388 | 359.540 | 5.992,318/s | 0,322 ms | 1,084 ms | 1,640 ms | 68,126% de entrega observada |
+| W03 — baseline, 1 publicador | 3.000 | 60.000 | 999,997/s | 0,059 ms | 0,572 ms | 0,731 ms | 100% dos entregáveis esperados observados |
+| W03 — com publicador agressor | 17.396 | 179.700 | 2.994,987/s | 0,073 ms | 0,567 ms | 0,798 ms | 51,650% de entrega observada |
+| W04 — failover B1 | 3.000 | 58.379 | 972,977/s | 0,076 ms | 0,548 ms | 0,766 ms | 97,298% na janela completa |
+
+Nas campanhas, as entregas esperadas são calculadas pela carga e pelas assinaturas observadas. A taxa recebida conta eventos `DELIVER` observados pelo loadgen, não IDs únicos.
+
+### 7.1 W01 — fan-out
+
+Com um publicador oferecendo 20 mensagens/s e 20 assinantes, as 300 publicações produziram 6.000 entregas observadas, uma por assinante. Não houve descarte por taxa e todos os pares publicador-assinante observaram as mensagens esperadas. A latência agregada foi de:
+
+- média: 0,064 ms;
+- P50: 0 ms;
+- P95: 0,591 ms;
+- P99: 0,785 ms.
+
+Os maiores P95 individuais ficaram abaixo de 0,754 ms. O resultado indica bom comportamento em carga leve no localhost.
+
+### 7.2 W02 — rajada
+
+Durante cinco publicadores e uma carga agressiva, houve 26.388 publicações enviadas localmente e 359.540 entregas observadas. A oferta agressora gerou 8.411 notificações de `RATE_LIMITED`. A taxa observada foi de 5.992,318 entregas/s.
+
+Os publicadores saudáveis continuaram enviando a 50 mensagens/s cada. O agressor ofereceu aproximadamente 239,85 mensagens/s e recebeu limitação conforme a política. Os resultados sustentam o mecanismo de isolamento por publicador, ainda que o ambiente tenha perdido 31,874% das entregas esperadas nessa execução.
+
+O P95 agregado foi 1,084 ms e o P99 foi 1,640 ms, ainda abaixo de 2 ms nesta campanha. Os P95 individuais dos 20 assinantes ficaram entre aproximadamente 0,989 ms e 1,132 ms.
+
+### 7.3 W03 — fairness
+
+O cenário saudável sem agressor recebeu 60.000 entregas em 3.000 publicações. Com o agressor, o publicador saudável recebeu 59.980 entregas pelo menos em observação agregada e manteve aproximadamente 50 mensagens/s. O P95 do publicador saudável passou de 0,572 ms no baseline para 0,597 ms com agressor, um aumento observado de aproximadamente 4,4%.
+
+Os dados mostram que o publicador agressor foi limitado e contabilizado, enquanto o participante saudável continuou produzindo e recebendo entregas. Isso não elimina perdas sob carga; apenas demonstra que a proteção por publicador evitou que o agressor ocupasse o uso esperado do participante saudável.
+
+### 7.4 W04 — failover
+
+A falha induzida ocorreu aproximadamente 20 segundos após o início da carga. A biblioteca detectou o broker B1 indisponível e restaurou as inscrições no B2 em aproximadamente 1,323–1,338 segundos após o instante observado da falha. Os diferentes assinantes receberam o próximo `DELIVER` entre 2 ms e 19 ms após a restauração.
+
+Foram observadas 58.379 entregas de 60.000 entregáveis esperadas na janela completa, ou 97,298%. A latência agregada foi:
+
+- média: 0,076 ms;
+- P95: 0,548 ms;
+- P99: 0,766 ms;
+- 20 trocas de broker registradas.
+
+Houve variação de 1,338 ms a 1,356 ms no tempo total de recuperação entre clientes. Isso é uma amostra local da detecção e da restauração; não é um limite máximo de failover nem prova de zero downtime.
+
+## 8. Tradeoffs e limitações
+
+| Escolha | Benefício | Tradeoff aceito |
+|---|---|---|
+| Dados best effort por UDP | Baixa latência e implementação simples | Perda sem replay e sem ACK de `DELIVER` |
+| Controle com retry limitado | Operações administrativas correlacionadas | Timeout pode produzir `INCONCLUSIVE` |
+| B1 coordenador de catálogo | Sem eleição distribuída | Mutação impossível quando B1 está indisponível |
+| B2 mantém cópia e tópicos conhecidos | Continuidade parcial durante falha | Réplica pode ficar desatualizada e ambos podem perder estado |
+| Filas por assinante | Isolamento de cliente lento | Mensagens antigas podem ser descartadas |
+| Rate limiting por publicador | Justiça e proteção contra rajada | Publicações legítimas acima do limite são rejeitadas |
+| `PEER_SYNC` paginado | Catálogo maior cabe em datagramas controlados | Sincronização gera custo de controle e janela de inconsistência |
+| Memória volátil | Escopo acadêmico simples e sem dependência externa | Reinício simultâneo perde catálogo e inscrições |
+| 1200 bytes por datagrama | Simplicidade de validação e menos fragmentação | Payload de publicação é limitado |
+
+## 9. Defesa para apresentação ao professor
+
+Durante a apresentação, as decisões podem ser defendidas pelos seguintes argumentos:
+
+1. **Correto com o enunciado:** a solução mantém exatamente dois brokers, UDP, catálogo coordenado por B1 e dados best effort.
+2. **Sem overengineering:** não há banco, consenso, descoberta automática, TCP ou autenticação incompatíveis com o escopo acadêmico.
+3. **Separação correta de semânticas:** controle usa ACK e retry; dados não usam ACK nem retransmissão.
+4. **Boundedness explícito:** não existem filas ou caches ilimitados no caminho principal, e assinantes lentos são isolados.
+5. **Fairness mensurável:** os cenários W02/W03 mostram proteção do publicador saudável sob rajada.
+6. **Failover medido:** W04 registra detecção, reinscrição e primeira entrega, sem afirmar zero downtime.
+7. **Limites honestos:** mensagens podem ser perdidas, réplica pode convergir depois, e reinício simultâneo não recupera memória apagada.
+8. **Reprodutibilidade:** brokers, demo, carga, scripts e análise estão documentados no repositório.
+
+É importante evitar dizer que o sistema é “100% confiável” ou “sem perda”. Os resultados positivos devem ser apresentados como observações locais com as condições do ambiente descritas.
+
+## 10. Como repetir a avaliação
+
+Na raiz do repositório:
+
+```powershell
+go test ./... -count=1
+go vet ./...
+python -m pip install -r benchmarks/requirements.txt
+```
+
+Para uma campanha completa:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/campanhas/scripts/run_campaign.ps1
+python benchmarks/campanhas/scripts/analyze.py benchmarks/campanhas/results/<campanha>
+```
+
+Os procedimentos detalhados estão em:
+
+- `docs/GUIA_EXECUCAO_TESTES.md`;
+- `benchmarks/GUIA_CAMPANHA.md`;
+- `benchmarks/GUIA_GRAFICOS.md`;
+- `docs/METRICAS.md`.
+
+## 11. Conclusão
+
+A solução final implementa integralmente a arquitetura proposta para o Cenário C: dois brokers UDP, catálogo coordenado, pub/sub local e remoto, failover da biblioteca, isolamento de sobrecarga e observabilidade da carga.
+
+Os ensaios locais confirmaram baixo tempo de entrega em carga leve, continuidade do publicador saudável sob agressor e restauração das inscrições em aproximadamente 1,3 segundo no cenário W04. Ao mesmo tempo, os resultados refletem as limitações fundamentais de UDP e memória volátil: perda sob saturação, inconclusividade de controle e ausência de replay durante a troca de broker.

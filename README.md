@@ -1,6 +1,6 @@
 # Middleware Pub/Sub para Interação ao Vivo — SDD (Etapa 2)
 
-> **Estado da implementação:** T001–T036 concluídas: brokers UDP, biblioteca, demonstração, gerador de carga e análise reproduzível de gráficos da Etapa 3.
+> **Estado da implementação:** T001–T039 concluídas: brokers UDP, biblioteca, demonstração, gerador de carga e análise reproduzível de gráficos da Etapa 3.
 
 > **Validação atual:** `go test ./...` e `go vet ./...` aprovados. No Windows, use Go 1.26.2 ou mais recente: Go 1.26.0/1.26.1 têm uma falha upstream no recebimento UDP que pode causar crash sob carga (`golang/go#78041`). `go test -race ./...` depende de compilador C disponível ao CGO.
 > **Origem:** documento aprovado da Etapa 1 (10 páginas) e enunciado do projeto (5 páginas).
@@ -25,6 +25,7 @@
 | `docs/PLANO_DE_TESTES.md` | Casos de teste funcionais e de falha/sobrecarga |
 | `docs/GUIA_EXECUCAO_TESTES.md` | Roteiro manual PowerShell, comandos, evidências e resultados esperados |
 | `docs/METRICAS.md` | Instrumentação e análise dos resultados, já visando a Etapa 3 |
+| `docs/RELATORIO_FINAL.md` | Solução final, cenários, tradeoffs, resultados avaliados e defesa para apresentação |
 | `benchmarks/GUIA_CAMPANHA.md` | Execução reproduzível dos cenários de desempenho W01–W04 |
 | `benchmarks/GUIA_GRAFICOS.md` | Indicadores, interpretação e geração dos gráficos da campanha |
 | `benchmarks/campanhas/scripts/analyze.py` | Normalização de CSV/JSON e geração offline de gráficos |

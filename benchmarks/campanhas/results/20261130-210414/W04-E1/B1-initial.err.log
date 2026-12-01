@@ -1,0 +1,67 @@
+2026/11/30 21:08:01 INFO broker listening broker_id=1 listen=127.0.0.1:9001 peer=127.0.0.1:9002
+2026/11/30 21:08:02 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=0 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:03 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=0 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:04 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=0 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-admin udp_addr=127.0.0.1:54897
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-1 udp_addr=127.0.0.1:54898
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-1 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-2 udp_addr=127.0.0.1:54899
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-2 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-3 udp_addr=127.0.0.1:54900
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-3 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-4 udp_addr=127.0.0.1:54901
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-4 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-5 udp_addr=127.0.0.1:54902
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-5 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-6 udp_addr=127.0.0.1:54903
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-6 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-7 udp_addr=127.0.0.1:54904
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-7 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-8 udp_addr=127.0.0.1:54905
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-8 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-9 udp_addr=127.0.0.1:54906
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-9 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-10 udp_addr=127.0.0.1:54907
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-10 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-11 udp_addr=127.0.0.1:54908
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-11 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-12 udp_addr=127.0.0.1:54909
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-12 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-13 udp_addr=127.0.0.1:54910
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-13 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-14 udp_addr=127.0.0.1:54911
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-14 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-15 udp_addr=127.0.0.1:54912
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-15 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-16 udp_addr=127.0.0.1:54913
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-16 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-17 udp_addr=127.0.0.1:54914
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-17 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-18 udp_addr=127.0.0.1:54915
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-18 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-19 udp_addr=127.0.0.1:54916
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-19 topic=loadgen/events
+2026/11/30 21:08:04 INFO session registered broker_id=1 client_id=lg-1796083684503815000-sub-20 udp_addr=127.0.0.1:54917
+2026/11/30 21:08:04 INFO subscription active broker_id=1 client_id=lg-1796083684503815000-sub-20 topic=loadgen/events
+2026/11/30 21:08:05 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=0 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:06 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=0 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:07 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=960.026688741947 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:08 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.3513210575017 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:09 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.3460196882102 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:10 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.3323103935128 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:11 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.775050613612 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:12 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.8287293386642 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:13 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.9044091384862 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:14 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.2177474036098 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:15 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.1495223535919 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:16 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.1948487908444 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:17 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.9388806700686 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:18 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.9958000176399 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:19 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.638430779587 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:20 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.3772422580555 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:21 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.99850000225 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:22 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.8167335927325 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:23 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.1787319393975 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:24 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.010000100001 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:25 INFO broker throughput interval broker_id=1 window_ms=1000 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=999.966101149171 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0
+2026/11/30 21:08:26 INFO broker throughput interval broker_id=1 window_ms=999 publish_received_per_sec=0 publish_accepted_per_sec=0 deliver_attempted_per_sec=1000.0594035285696 rate_limited_per_sec=0 no_subscribers_per_sec=0 input_dropped_per_sec=0 output_dropped_per_sec=0 dropped_events_per_sec=0 delivery_write_failures_per_sec=0

@@ -1,0 +1,12 @@
+go version go1.27.4 windows/amd64
+47215ecfe89ff161710858d4b4228ae90daea505
+?? benchmarks/campanhas/results/20261130-191159/charts/
+?? benchmarks/campanhas/results/20261130-210414/
+
+
+TotalPhysicalMemory       : 16544047104
+NumberOfLogicalProcessors : 12
+
+
+
+

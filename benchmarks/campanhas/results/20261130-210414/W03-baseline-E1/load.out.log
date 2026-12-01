@@ -1,0 +1,21 @@
+Warmup: 2s
+START run=W03-baseline-E1 scenario=fairness duration=1m0s
+
+RESULTADO: W03-baseline-E1
+Offered: 3000
+Sent: 3000
+Expected deliveries: 60000
+Received: 60000
+Distinct: 60000
+Duplicates: 0
+Rate limited: 0
+Delivery rate: 100.00%
+Observed loss: 0.00%
+Delivery throughput: 1000.00 msg/s
+Latency samples: 60000
+Latency avg: 0.059 ms
+Latency P50: 0.000 ms
+Latency P95: 0.572 ms
+Latency P99: 0.731 ms
+Broker switches: 0
+Output: result.csv
