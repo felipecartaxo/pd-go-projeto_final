@@ -180,19 +180,176 @@ Foram observadas 58.379 entregas de 60.000 entregáveis esperadas na janela comp
 
 O tempo total entre o marcador de parada e a primeira entrega após recuperação variou de 1,338 a 1,356 s (1.338–1.356 ms). A campanha registrou 20 trocas de broker e 2,702% de perda na janela completa. Isso demonstra recuperação automática, mas também uma interrupção perceptível e perda de mensagens durante a transição. O intervalo usa o marcador de solicitação, não uma medição física exata do instante em que o processo parou; é uma amostra local, não um limite máximo de failover nem prova de zero downtime.
 
-## 8. Tradeoffs e limitações
+## 8. Tradeoffs do projeto final
 
-| Escolha | Benefício | Tradeoff aceito |
+Os tradeoffs abaixo são parte das decisões centrais da solução. Eles não são
+problemas a serem resolvidos por componentes externos: são escolhas coerentes
+com o enunciado e com o custo que a equipe decidiu aceitar.
+
+### 8.1 Disponibilidade do serviço versus entrega de cada publicação
+
+**Escolha:** manter `PUBLISH` e `DELIVER` best effort sobre UDP.
+
+**Benefício:** menor complexidade no caminho de dados, latência baixa e nenhuma
+espera por ACK de todos os assinantes. Publicações permanecem independentes
+e uma publicação lenta não bloqueia outra.
+
+**Custo:** datagramas podem se perder por saturação, troca de broker ou falha
+da rede local. Não há replay, persistência, ordenação global ou deduplicação
+obrigatória. O projeto otimiza a continuidade do serviço, não a entrega total
+de eventos.
+
+**Como foi defendido:** latências baixas e disponibilidade do processo foram
+priorizadas porque o Cenário C é voltado a interação ao vivo. Perda de eventos
+transitórios é aceita, enquanto o estado lógico necessário às operações de
+controle é tratado separadamente.
+
+### 8.2 Simplicidade da arquitetura versus replicação de catálogo
+
+**Escolha:** usar exatamente dois brokers fixos, com B1 coordenando o catálogo
+e B2 mantendo uma cópia assíncrona.
+
+**Benefício:** não há eleição distribuída, descoberta ou cluster dinâmico.
+B2 continua atendendo tópicos conhecidos quando B1 falha, e o projeto continua
+demonstrável em dois processos locais.
+
+**Custo:** não existe garantia imediata de consistência do catálogo. A
+confirmação de uma mutação significa commit local em B1, não sincronização
+instantânea em B2. O destino pode continuar com estado antigo durante o retry
+ou `PEER_SYNC`.
+
+**Como foi defendido:** o custo de consenso foi considerado desproporcional
+ao escopo acadêmico. A arquitetura preserva uma autoridade clara para mutações,
+enquanto a réplica converge por mecanismos de retry, versão e snapshot.
+
+### 8.3 Continuidade parcial versus catálogo durável
+
+**Escolha:** manter catálogo, sessões e inscrições em memória, sem banco ou
+WAL.
+
+**Benefício:** execução local simples, sem dependência externa e sem transformar
+eventos voláteis em dados persistentes.
+
+**Custo:** se B1 perde memória e reinicia com B2 vivo, recupera o catálogo
+sobrevivente deste último; se ambos reiniciarem vazios, o catálogo anterior
+não pode ser reconstruído. Inscrições desejadas podem ser restauradas pela
+biblioteca somente para tópicos que existam novamente.
+
+**Como foi defendido:** persistência foi deliberadamente excluída. O projeto
+priorizou os dois brokers fixos e o failover em memória. O custo foi explicitado
+em decisões D02 e D07, em vez de oferecer uma recuperação absoluta não
+implementada.
+
+### 8.4 Controle confiável versus desacoplamento de dados
+
+**Escolha:** aplicar ACK, retry limitado e idempotência apenas às operações de
+controle; não retransmitir dados.
+
+**Benefício:** operações administrativas podem detectar duplicatas e convergir
+dentro de uma janela definida. Publicações não sofrem reenvio automático nem
+aumentam arbitrariamente a carga.
+
+**Custo:** ACKs ausentes podem terminar em `INCONCLUSIVE`. Isso não informa
+se a mutação remota foi aplicada, revertida ou apenas perdeu a resposta. A
+existência de três tentativas não torna o protocolo UDP confiável.
+
+**Como foi defendido:** é mais seguro retornar estado desconhecido do que
+converter timeout em sucesso ou erro confirmado. O limite de retry evita
+retentativas indefinidas e mantém o processo bounded.
+
+### 8.5 Throughput versus isolar participantes
+
+**Escolha:** usar token bucket por publicador, fila de entrada por publicador
+e fila individual por assinante.
+
+**Benefício:** um cliente agressivo pode ser rejeitado sem bloquear diretamente
+os participantes saudáveis. Um assinante lento perde somente mensagens da
+própria fila limitada e não interrompe o fan-out dos demais.
+
+**Custo:** publicações acima da taxa são notificadas ou descartadas, e filas
+saturadas aplicam `drop-oldest`. O sistema sacrifica a completude de eventos
+para manter processamento justo e limitar memória.
+
+**Como foi defendido:** no cenário com público consumidor e rajadas
+heterogêneas, manter o sistema responsivo é mais importante do que acumular
+publicações em memória sem limite. W02/W03 verificam esse isolamento.
+
+### 8.6 Justiça versus latência e memória
+
+**Escolha:** dividir o processamento entre filas pequenas e executar despacho
+fair sem bloquear o caminho por um assinante lento.
+
+**Benefício:** assinantes saudáveis recebem oportunidades de processamento
+mesmo sob carga irregular. A memória usada pelas filas transitórias permanece
+limitada.
+
+**Custo:** o sistema pode descartar eventos recentes de uma fila saturada,
+mesmo sem atrasar todos os outros assinantes. Parte da complexidade também é
+gasta em schedule, cache e métricas em vez de um único fan-out imediato.
+
+**Como foi defendido:** uma fila global poderia permitir que um publicador ou
+assinante monopolizasse o processamento. O isolamento por participante
+preserva o comportamento desejado pelo Cenário C, aceitando perdas mensuráveis.
+
+### 8.7 Datagrama simples versus mensagens grandes
+
+**Escolha:** JSON compacto em datagramas de no máximo 1200 bytes, com
+fragmentação de aplicação somente no controle `PEER_SYNC`.
+
+**Benefício:** validação simples, uma única operação por datagrama e menos
+risco de fragmentação de dados em nível de aplicação.
+
+**Custo:** publicações grandes são rejeitadas e catálogos grandes requerem
+múltiplos datagramas de controle. `PEER_SYNC` torna-se mais complexo e pode
+demorar ou ficar incompleto sem uma sincronização nova.
+
+**Como foi defendido:** o limite aumenta previsibilidade em UDP local e evita
+um protocolo de streaming arbitrário para dados de interação. `PUBLISH` nunca
+usa fragmentação e mantém uma semântica best effort clara.
+
+### 8.8 Failover transparente versus replay
+
+**Escolha:** o cliente detecta falha, registra-se no outro broker e restaura
+as inscrições desejadas, mas não reenvida publicações já emitidas.
+
+**Benefício:** o estado da sessão retorna rapidamente sem introduzir persistência
+ou ACK de dados. W04 mediu restauração em aproximadamente 1,3 segundo nesta
+máquina.
+
+**Custo:** publicações feitas durante a troca podem se perder ou observar uma
+janela de inconsistência de interesses. O cliente não pode afirmar que todas as
+mensagens anteriores à troca foram entregues.
+
+**Como foi defendido:** replay exigiria armazenamento, correlação durável,
+deduplicação e política de retenção. Esses recursos estariam fora do Cenário C
+e poderiam esconder a natureza best effort do protocolo.
+
+### 8.9 Observabilidade detalhada versus custo operacional
+
+**Escolha:** contadores por causa, taxa por broker, métricas por assinante e
+por publicador, exportação CSV/JSON e gráficos offline.
+
+**Benefício:** permite demonstrar fan-out, justiça, descartes e recuperação
+com dados reproduzíveis em vez de alegações qualitativas.
+
+**Custo:** payload e resumo dos testes são maiores, e a interpretação exige
+distinguir envios UDP locais de entregas observadas. Métricas também usam
+amostragem limitada para percentis.
+
+**Como foi defendido:** a observabilidade é um requisito de avaliação do
+projeto. Os números são apresentados com unidade e caveat, não como confirmação
+de entrega ou como SLA.
+
+### Resumo comparativo dos principais tradeoffs
+
+| Dimensão priorizada | Dimensão sacrificada | Consequência |
 |---|---|---|
-| Dados best effort por UDP | Baixa latência e implementação simples | Perda sem replay e sem ACK de `DELIVER` |
-| Controle com retry limitado | Operações administrativas correlacionadas | Timeout pode produzir `INCONCLUSIVE` |
-| B1 coordenador de catálogo | Sem eleição distribuída | Mutação impossível quando B1 está indisponível |
-| B2 mantém cópia e tópicos conhecidos | Continuidade parcial durante falha | Réplica pode ficar desatualizada e ambos podem perder estado |
-| Filas por assinante | Isolamento de cliente lento | Mensagens antigas podem ser descartadas |
-| Rate limiting por publicador | Justiça e proteção contra rajada | Publicações legítimas acima do limite são rejeitadas |
-| `PEER_SYNC` paginado | Catálogo maior cabe em datagramas controlados | Sincronização gera custo de controle e janela de inconsistência |
-| Memória volátil | Escopo acadêmico simples e sem dependência externa | Reinício simultâneo perde catálogo e inscrições |
-| 1200 bytes por datagrama | Simplicidade de validação e menos fragmentação | Payload de publicação é limitado |
+| Latência e disponibilidade de serviço | Entrega completa de dados | Publicações podem se perder sem replay |
+| Dois brokers simples e fixos | Consistência imediata e durabilidade | Catálogo converge assincronamente e pode desaparecer em reinício simultâneo |
+| Controle limitado e correlacionado | Confirmação infinita ou exatamente uma vez | Timeout pode ser inconclusivo |
+| Isolamento e justiça | Completude sob fila cheia | Drop-oldest e rate limit são observáveis |
+| Failover transparente | Continuidade absoluta das mensagens | Inscrições retornam, dados em trânsito podem se perder |
+| Escopo acadêmico sem serviços externos | Recuperação durável e autenticação | Implementação reproduzível, mas não pronta para produção |
 
 ## 9. Defesa para apresentação ao professor
 
